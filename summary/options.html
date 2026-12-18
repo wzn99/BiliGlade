@@ -1,0 +1,206 @@
+<!-- Version: 0.26.2 -->
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>视频总结设置</title>
+    <link rel="stylesheet" href="./options.css" />
+  </head>
+  <body hidden>
+    <main class="page">
+      <section class="panel settings-panel" id="settingsPage">
+        <header class="page-heading">
+          <div>
+            <h1>视频总结</h1>
+          </div>
+        </header>
+        <label class="field">
+          <span>API Key</span>
+          <input id="apiKey" type="password" autocomplete="off" placeholder="sk-..." />
+        </label>
+        <label class="field">
+          <span>服务地址（Base URL）</span>
+          <input id="baseUrl" type="url" autocomplete="off" placeholder="https://api.deepseek.com" />
+        </label>
+        <label class="field">
+          <span>模型名称</span>
+          <input
+            id="model"
+            type="text"
+            autocomplete="off"
+            placeholder="deepseek-flash"
+            list="modelSuggestions"
+          />
+          <small class="field-help"
+            >默认使用 deepseek-flash，支持联网问答。也可填写所用服务的模型名称。</small
+          >
+        </label>
+        <datalist id="modelSuggestions">
+          <option value="deepseek-flash"></option>
+          <option value="deepseek-v4-pro"></option>
+        </datalist>
+        <label class="setting-toggle">
+          <span class="setting-toggle-copy">
+            <strong>问答时联网搜索与抓取</strong>
+            <small
+              >仅支持 DeepSeek 官方接口的 deepseek-flash
+              模型。开启后可搜索和阅读网页，并在回答下显示来源。</small
+            >
+          </span>
+          <input id="qaWebSearchEnabled" type="checkbox" role="switch" />
+        </label>
+        <details class="mg-settings">
+          <summary>无字幕时的音频转写服务</summary>
+          <div class="settings-subsection">
+            <p class="field-help">
+              无字幕视频会先用 B 站登录状态取得音频，再发送给这里配置的转写服务。DashScope Filetrans
+              是阿里云百炼提供的千问模型服务，用于长音频转写。OpenAI 兼容接口会先下载 B
+              站官方音频再上传；超过切片秒数会分段上传。
+            </p>
+            <label class="field">
+              <span>转写服务</span>
+              <select id="transcriptionProvider">
+                <option value="dashscope_filetrans">DashScope Filetrans</option>
+                <option value="openai_compatible">OpenAI 兼容接口</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>API Key</span>
+              <input id="transcriptionApiKey" type="password" autocomplete="off" />
+            </label>
+            <label class="field" id="transcriptionBaseUrlField">
+              <span>服务地址（Base URL）</span>
+              <input
+                id="transcriptionBaseUrl"
+                type="url"
+                autocomplete="off"
+                placeholder="https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription"
+              />
+            </label>
+            <label class="field">
+              <span>模型名称</span>
+              <input
+                id="transcriptionModel"
+                type="text"
+                autocomplete="off"
+                placeholder="qwen-audio-3.0-asr-flash-filetrans 或 openai/whisper-large-v3-turbo"
+              />
+              <small class="field-help">推荐使用 openai/whisper-large-v3-turbo</small>
+            </label>
+            <label class="field" id="transcriptionChunkSecondsField">
+              <span>音频切片秒数</span>
+              <input id="transcriptionChunkSeconds" type="number" min="60" max="3600" step="30" />
+              <small class="field-help"
+                >只对 OpenAI 兼容转写有效。默认每段 300 秒，最长 540 秒。长音频边切片边上传，最多同时转写 3
+                段。</small
+              >
+            </label>
+            <label class="field">
+              <span>单次请求超时秒数</span>
+              <input id="transcriptionRequestTimeoutSeconds" type="number" min="30" max="3600" step="10" />
+              <small class="field-help"
+                >下载音频、上传转写、查询任务只要超过这个时间就算失败。默认 180 秒，网络慢或音频大可调到
+                300。</small
+              >
+            </label>
+            <label class="field" id="transcriptionPollTimeoutSecondsField">
+              <span>DashScope 最长等待秒数</span>
+              <input id="transcriptionPollTimeoutSeconds" type="number" min="30" max="7200" step="30" />
+              <small class="field-help"
+                >只对 DashScope Filetrans 有效。提交后等待结果的最长时间，默认 3600 秒。</small
+              >
+            </label>
+          </div>
+        </details>
+        <details class="mg-settings">
+          <summary>字幕、显示与交互</summary>
+          <div class="settings-subsection">
+            <label class="field">
+              <span>最大字幕字符数</span>
+              <input id="maxTranscriptChars" type="number" min="2000" step="1000" />
+            </label>
+            <label class="field">
+              <span>总结面板最大高度（像素）</span>
+              <input id="panelMaxHeight" type="number" min="420" max="1200" step="20" />
+              <small class="field-help">可设为 420–1200 像素。</small>
+            </label>
+            <label class="field">
+              <span>总结正文字号（像素）</span>
+              <input id="summaryFontSize" type="number" min="11" max="18" step="1" />
+              <small class="field-help">默认 14 像素，适用于概览、时间线正文和亮点。</small>
+            </label>
+            <label class="setting-toggle">
+              <span class="setting-toggle-copy">
+                <strong>紧凑时间线</strong>
+                <small>按章节切换，每次显示一个时间段。</small>
+              </span>
+              <input id="compactTimeline" type="checkbox" role="switch" />
+            </label>
+            <label class="setting-toggle">
+              <span class="setting-toggle-copy">
+                <strong>选中文字后提问</strong>
+                <small>在总结内容中选中文字时显示“提问”，并把引用带入提问区。</small>
+              </span>
+              <input id="selectionAskEnabled" type="checkbox" role="switch" />
+            </label>
+            <label class="field">
+              <span>右栏顶部顺序</span>
+              <select id="sidebarOrder">
+                <option value="summary-first">视频总结在上</option>
+                <option value="author-first">UP 主信息在上</option>
+              </select>
+            </label>
+          </div>
+        </details>
+        <div class="actions">
+          <button id="save" type="button">保存配置</button>
+          <span id="status" role="status"></span>
+        </div>
+      </section>
+      <section class="panel history-panel" id="historyPage">
+        <div class="section-header">
+          <div>
+            <h1>总结历史</h1>
+            <p id="historyMeta">正在读取总结…</p>
+          </div>
+          <button id="refreshHistory" class="secondary-button" type="button">刷新</button>
+        </div>
+        <form class="history-search" id="historySearch">
+          <label class="history-search-mode">
+            <span class="sr-only">查询方向</span>
+            <select id="historySearchMode">
+              <option value="title">标题关键词</option>
+              <option value="summary">总结关键词</option>
+              <option value="ai">AI 智能查询</option>
+            </select>
+          </label>
+          <label class="history-search-input">
+            <span class="sr-only">查询内容</span>
+            <input
+              id="historySearchQuery"
+              type="search"
+              autocomplete="off"
+              placeholder="输入关键词或自然语言查询"
+            />
+          </label>
+          <button id="historySearchSubmit" type="submit">搜索</button>
+          <button id="historySearchClear" class="secondary-button" type="button">重置</button>
+          <span id="historySearchStatus" class="field-help" role="status"></span>
+        </form>
+        <div class="history-toolbar" id="historyToolbar" hidden>
+          <label class="select-all">
+            <input id="selectAllHistory" type="checkbox" />
+            <span>全选</span>
+          </label>
+          <span id="selectedMeta">已选择 0 条</span>
+          <button id="deleteSelected" class="danger-button" type="button" disabled>删除所选</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </section>
+    </main>
+    <script src="./history-search.js"></script>
+    <script src="./transcription-presets.js"></script>
+    <script src="./options.js"></script>
+  </body>
+</html>
