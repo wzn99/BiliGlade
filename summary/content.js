@@ -794,7 +794,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
   }
 
   function updateSelectionPopover(panel) {
-    if (!state.selectionAskEnabled || panel.root.dataset.collapsed === "true") {
+    if (!state.selectionAskEnabled || panel.root.dataset.collapsed === "true" || panel.result.querySelector(".bsa-progress")) {
       hideSelectionPopover(panel);
       return;
     }
@@ -1335,7 +1335,6 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
       state.textSource = "subtitle";
       return prepareCurrentSubtitle(panel);
     }
-    const settings = await send("GET_SUMMARY_SETTINGS");
     const transcription = await streamTranscription(
       {
         bvid: state.videoInfo.bvid,
@@ -1347,6 +1346,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
         setStatus(panel, status);
       },
     );
+    const settings = transcription.summarySettings;
     onTranscriptionStage("转写完成，正在整理文本...");
     setStatus(panel, "转写完成，正在整理文本...");
     const text = String(transcription.text || "").trim();
@@ -1407,7 +1407,9 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
 
   function getTranscriptionFailureStage(status) {
     const value = String(status || "");
-    if (/下载 B 站音频/.test(value)) return "下载 B 站音频";
+    if (/上传音轨/.test(value)) return "上传音轨";
+    if (/等待百炼|百炼正在/.test(value)) return "百炼转写";
+    if (/下载 B 站/.test(value)) return "下载 B 站音频";
     if (/解码|切片音频/.test(value)) return "转换和切片音频";
     if (value.includes("正在解析第") && value.includes("段转写结果")) return "解析转写结果";
     if (/上传并转写|转写服务限流/.test(value)) return "上传并转写音频";
@@ -1417,6 +1419,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
   }
 
   function renderSummaryProgress(panel, message) {
+    hideSelectionPopover(panel);
     panel.root.dataset.hasResult = "true";
     let progress = panel.result.querySelector(".bsa-progress");
     if (!progress) {
@@ -1461,7 +1464,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
       }
 
       const requiresTranscription = !state.subtitles.length;
-      stage = requiresTranscription ? "下载并转写音频" : "准备字幕";
+      stage = requiresTranscription ? "准备音频转写" : "准备字幕";
       const preparationStatus = requiresTranscription ? "正在准备音频转写..." : "正在准备字幕...";
       setStatus(panel, preparationStatus);
       renderSummaryProgress(panel, preparationStatus);
@@ -1553,6 +1556,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
       }
     } catch (error) {
       window.clearTimeout(renderTimer);
+      if (signal.aborted || error?.name === "AbortError") return;
       const detailedError = new Error(`阶段：${stage}；${error?.message || String(error)}`);
       setStatus(panel, detailedError.message, "error");
       showSummaryFailure(panel, detailedError);
@@ -2573,7 +2577,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
     try {
       response = await chrome.runtime.sendMessage({ type, ...payload });
     } catch (error) {
-      if (recoverInvalidExtensionContext(error)) return new Promise(() => {});
+      if (recoverInvalidExtensionContext(error)) throw new Error("扩展连接已失效，请刷新视频页面后重试。");
       throw error;
     }
     if (!response?.ok) {
@@ -2601,7 +2605,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
     if (signal.aborted || window.__bsaContextRecoveryStarted) return true;
     window.__bsaContextRecoveryStarted = true;
     const currentRoot = document.getElementById("bsa-root");
-    if (currentRoot) currentRoot.style.pointerEvents = "none";
+    if (currentRoot) currentRoot.dataset.hasError = "true";
     if (currentRoot) currentRoot.title = "扩展已更新，请刷新页面以恢复视频总结";
     return true;
   }
@@ -2619,81 +2623,75 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
   }
 
   function streamOperation(portName, stateKey, payload, onDelta, label) {
-    if (signal.aborted) return Promise.reject(new Error("助手已关闭"));
+    if (signal.aborted) return Promise.reject(new DOMException("助手已关闭", "AbortError"));
     streams.get(stateKey)?.();
+    const connectionError = (error) => {
+      if (recoverInvalidExtensionContext(error)) return new Error("扩展连接已失效，请刷新视频页面后重试。");
+      return new Error(error?.message || label + "连接意外中断，请重试");
+    };
     let port;
     try {
       port = chrome.runtime.connect({ name: portName });
     } catch (error) {
-      if (recoverInvalidExtensionContext(error)) return new Promise(() => {});
-      return Promise.reject(error);
+      return Promise.reject(connectionError(error));
     }
     state[stateKey] = port;
 
     return new Promise((resolve, reject) => {
       let settled = false;
-      const heartbeat = window.setInterval(() => {
-        if (settled) return;
-        try {
-          port.postMessage({ type: "PING" });
-        } catch (error) {
-          if (recoverInvalidExtensionContext(error)) settled = true;
-        }
-      }, 15000);
-
-      const cancel = () => {
+      let awaitingPong = false;
+      const finish = (error, data) => {
         if (settled) return;
         settled = true;
-        finish();
-        port.disconnect();
-        reject(new DOMException("已取消", "AbortError"));
-      };
-      const finish = () => {
-        if (streams.get(stateKey) === cancel) streams.delete(stateKey);
-        signal.removeEventListener("abort", cancel);
+        window.clearTimeout(startup);
         window.clearInterval(heartbeat);
+        signal.removeEventListener("abort", cancel);
+        if (streams.get(stateKey) === cancel) streams.delete(stateKey);
         if (state[stateKey] === port) state[stateKey] = null;
+        if (error) reject(error);
+        else resolve(data || {});
+        try { port.disconnect(); } catch { /* Extension was reloaded. */ }
       };
+      const cancel = () => finish(new DOMException("已取消", "AbortError"));
+      // Only the first transcription status has a short deadline. Long tasks keep their own timeout.
+      const startup = stateKey === "transcribePort"
+        ? window.setTimeout(() => finish(new Error("转写后台 10 秒内未响应，请刷新视频页面后重试。")), 10000)
+        : null;
+      const heartbeat = window.setInterval(() => {
+        if (awaitingPong) {
+          finish(new Error(label + "后台连接超时，请刷新视频页面后重试。"));
+          return;
+        }
+        try {
+          awaitingPong = true;
+          port.postMessage({ type: "PING" });
+        } catch (error) {
+          finish(connectionError(error));
+        }
+      }, 15000);
 
       streams.set(stateKey, cancel);
       signal.addEventListener("abort", cancel, { once: true });
       port.onMessage.addListener((message) => {
         if (settled) return;
+        awaitingPong = false;
         if (message?.type === "DELTA") {
+          window.clearTimeout(startup);
           onDelta(String(message.delta || ""));
-          return;
-        }
-        if (message?.type === "DONE") {
-          settled = true;
-          finish();
-          resolve(message.data || {});
-          port.disconnect();
-          return;
-        }
-        if (message?.type === "ERROR") {
-          settled = true;
-          finish();
-          reject(new Error(message.error || `${label}流式请求失败`));
-          port.disconnect();
+        } else if (message?.type === "DONE") {
+          finish(null, message.data);
+        } else if (message?.type === "ERROR") {
+          finish(new Error(message.error || label + "流式请求失败"));
         }
       });
-
       port.onDisconnect.addListener(() => {
-        finish();
-        if (settled) return;
-        settled = true;
         const error = chrome.runtime.lastError;
-        if (recoverInvalidExtensionContext(error)) return;
-        reject(new Error(error?.message || `${label}连接意外中断，请重试`));
+        if (!settled) finish(connectionError(error));
       });
-
       try {
         port.postMessage({ type: "START", payload });
       } catch (error) {
-        settled = true;
-        finish();
-        if (recoverInvalidExtensionContext(error)) return;
-        reject(error);
+        finish(connectionError(error));
       }
     });
   }

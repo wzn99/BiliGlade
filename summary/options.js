@@ -3,10 +3,9 @@ const DEFAULT_SETTINGS = {
   apiKey: "",
   baseUrl: "https://api.deepseek.com",
   model: "deepseek-flash",
-  transcriptionProvider: "openai_compatible",
+  transcriptionProvider: "dashscope_filetrans",
   transcriptionApiKey: "",
-  transcriptionBaseUrl: "https://openrouter.ai/api/v1/audio/transcriptions",
-  transcriptionModel: "openai/whisper-large-v3-turbo",
+  ...getTranscriptionPresetPatch("dashscope_filetrans", "", ""),
   transcriptionChunkSeconds: 300,
   transcriptionRequestTimeoutSeconds: 180,
   transcriptionPollTimeoutSeconds: 3600,
@@ -116,7 +115,22 @@ async function init() {
 
   if (page === "settings") {
     applySettingsToForm(settings);
-    els.transcriptionProvider.addEventListener("change", () => updateTranscriptionVisibility(true));
+    // Keep each provider's draft (including its key) separate while editing.
+    const drafts = new Map();
+    let active = els.transcriptionProvider.value;
+    els.transcriptionProvider.addEventListener("change", () => {
+      drafts.set(active, {
+        transcriptionBaseUrl: els.transcriptionBaseUrl.value,
+        transcriptionModel: els.transcriptionModel.value,
+        transcriptionApiKey: els.transcriptionApiKey.value
+      });
+      active = els.transcriptionProvider.value;
+      const next = drafts.get(active) || getTranscriptionPresetPatch(active, "", "");
+      els.transcriptionBaseUrl.value = next.transcriptionBaseUrl;
+      els.transcriptionModel.value = next.transcriptionModel;
+      els.transcriptionApiKey.value = next.transcriptionApiKey || "";
+      updateTranscriptionVisibility();
+    });
     els.settingsPage.addEventListener("input", () => {
       els.status.textContent = "";
     });
@@ -144,7 +158,7 @@ async function save() {
     transcriptionProvider: els.transcriptionProvider.value,
     transcriptionApiKey: normalizeApiKey(els.transcriptionApiKey.value),
     transcriptionBaseUrl: normalizeOptionalBaseUrl(els.transcriptionBaseUrl.value),
-    transcriptionModel: els.transcriptionModel.value.trim() || DEFAULT_SETTINGS.transcriptionModel,
+    transcriptionModel: els.transcriptionModel.value.trim() || getTranscriptionPresetPatch(els.transcriptionProvider.value, "", "").transcriptionModel,
     transcriptionChunkSeconds: Number(
       els.transcriptionChunkSeconds.value || DEFAULT_SETTINGS.transcriptionChunkSeconds,
     ),
@@ -196,11 +210,12 @@ function applySettingsToForm(settings) {
   els.baseUrl.value = normalizeBaseUrl(settings.baseUrl);
   els.model.value = String(settings.model || DEFAULT_SETTINGS.model);
   els.transcriptionProvider.value = settings.transcriptionProvider || DEFAULT_SETTINGS.transcriptionProvider;
+  const preset = getTranscriptionPresetPatch(els.transcriptionProvider.value, "", "");
   els.transcriptionApiKey.value = normalizeApiKey(settings.transcriptionApiKey);
   els.transcriptionBaseUrl.value = normalizeOptionalBaseUrl(
-    settings.transcriptionBaseUrl || DEFAULT_SETTINGS.transcriptionBaseUrl,
+    settings.transcriptionBaseUrl || preset.transcriptionBaseUrl,
   );
-  els.transcriptionModel.value = String(settings.transcriptionModel || DEFAULT_SETTINGS.transcriptionModel);
+  els.transcriptionModel.value = String(settings.transcriptionModel || preset.transcriptionModel);
   els.transcriptionChunkSeconds.value = Number(
     settings.transcriptionChunkSeconds || DEFAULT_SETTINGS.transcriptionChunkSeconds,
   );
@@ -229,16 +244,9 @@ function applySettingsToForm(settings) {
   updateTranscriptionVisibility();
 }
 
-function updateTranscriptionVisibility(applyPreset = false) {
-  if (applyPreset) {
-    const patch = getTranscriptionPresetPatch(
-      els.transcriptionProvider.value,
-      els.transcriptionBaseUrl.value,
-      els.transcriptionModel.value,
-    );
-    if (patch.transcriptionBaseUrl) els.transcriptionBaseUrl.value = patch.transcriptionBaseUrl;
-    if (patch.transcriptionModel) els.transcriptionModel.value = patch.transcriptionModel;
-  }
+function updateTranscriptionVisibility() {
+  const preset = getTranscriptionPresetPatch(els.transcriptionProvider.value, "", "");
+  document.querySelector("#transcriptionModelHint").textContent = "推荐使用 " + preset.transcriptionModel;
   els.transcriptionBaseUrlField.hidden = false;
   els.transcriptionBaseUrl.placeholder =
     els.transcriptionProvider.value === "dashscope_filetrans"

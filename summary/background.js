@@ -9,10 +9,9 @@ const DEFAULT_SETTINGS = {
   apiKey: "",
   baseUrl: "https://api.deepseek.com",
   model: "deepseek-flash",
-  transcriptionProvider: "openai_compatible",
+  transcriptionProvider: "dashscope_filetrans",
   transcriptionApiKey: "",
-  transcriptionBaseUrl: "https://openrouter.ai/api/v1/audio/transcriptions",
-  transcriptionModel: "openai/whisper-large-v3-turbo",
+  ...getTranscriptionPresetPatch("dashscope_filetrans", "", ""),
   transcriptionChunkSeconds: 300,
   transcriptionRequestTimeoutSeconds: 180,
   transcriptionPollIntervalSeconds: 5,
@@ -224,6 +223,10 @@ async function getSettings() {
   if (Object.prototype.hasOwnProperty.call(stored, "apiKey")) {
     await chrome.storage.sync.remove("apiKey");
   }
+  // Older installs could store a local key without a synced provider.
+  if (!stored.transcriptionProvider && (transcriptionApiKey || stored.transcriptionBaseUrl || stored.transcriptionModel)) {
+    stored.transcriptionProvider = "openai_compatible";
+  }
   const presetPatch = getTranscriptionPresetPatch(
     stored.transcriptionProvider,
     stored.transcriptionBaseUrl,
@@ -235,6 +238,7 @@ async function getSettings() {
   }
   return normalizeSettings({
     ...DEFAULT_SETTINGS,
+    ...getTranscriptionPresetPatch(stored.transcriptionProvider, "", ""),
     ...stored,
     apiKey: localApiKey || legacyApiKey,
     transcriptionApiKey,
@@ -303,6 +307,7 @@ function normalizeSettings(settings) {
       settings.transcriptionModel,
     ),
   };
+  const preset = getTranscriptionPresetPatch(settings.transcriptionProvider, "", "");
   const maxTranscriptChars = Number(settings.maxTranscriptChars || DEFAULT_SETTINGS.maxTranscriptChars);
   const baseUrl = normalizeBaseUrl(settings.baseUrl);
   return {
@@ -318,7 +323,7 @@ function normalizeSettings(settings) {
     transcriptionBaseUrl: String(settings.transcriptionBaseUrl || "")
       .trim()
       .replace(/\/+$/, ""),
-    transcriptionModel: String(settings.transcriptionModel || DEFAULT_SETTINGS.transcriptionModel).trim(),
+    transcriptionModel: String(settings.transcriptionModel || preset.transcriptionModel || DEFAULT_SETTINGS.transcriptionModel).trim(),
     transcriptionChunkSeconds: clampNumber(settings.transcriptionChunkSeconds, 60, 3600, 300),
     transcriptionRequestTimeoutSeconds: clampNumber(
       settings.transcriptionRequestTimeoutSeconds,
@@ -505,7 +510,15 @@ async function resolveBilibiliAudio(payload, settings = DEFAULT_SETTINGS, signal
 
 async function transcribeAudio(payload, onProgress = () => {}, signal) {
   const settings = await getSettings();
+  signal?.throwIfAborted();
   validateTranscriptionSettings(settings);
+  // Send only public settings with the result, including on a cache hit.
+  const summarySettings = {
+    model: settings.model,
+    maxTranscriptChars: settings.maxTranscriptChars,
+    transcriptionProvider: settings.transcriptionProvider,
+    transcriptionModel: settings.transcriptionModel
+  };
   onProgress("正在获取 B 站音频地址...");
   const resolved = await resolveBilibiliAudio(payload, settings, signal);
   // Check playback access before reusing a transcript. Never persist audio or credentials.
@@ -525,15 +538,14 @@ async function transcribeAudio(payload, onProgress = () => {}, signal) {
   signal?.throwIfAborted();
   if (hit?.[key]?.expires > Date.now()) {
     onProgress("正在读取已转写文本...");
-    return hit[key].result;
+    return { ...hit[key].result, summarySettings };
   }
   let result;
   if (
     settings.transcriptionProvider === "dashscope_filetrans" &&
     !isDashscopeCompatibleBaseUrl(settings.transcriptionBaseUrl)
   ) {
-    onProgress("正在提交转写任务，等待 DashScope 完成...");
-    result = await transcribeDashscope(resolved.picked, settings, signal);
+    result = await transcribeDashscope(resolved, settings, onProgress, signal);
   } else {
     result = await transcribeOpenAiCompatible(resolved, settings, payload, onProgress, signal);
   }
@@ -551,20 +563,78 @@ async function transcribeAudio(payload, onProgress = () => {}, signal) {
       /* Session quota must not prevent a summary. */
     }
   }
-  return result;
+  return { ...result, summarySettings };
 }
 
 function isDashscopeCompatibleBaseUrl(baseUrl) {
   return /\/compatible-mode(?:\/|$)/i.test(String(baseUrl || ""));
 }
 
-async function transcribeDashscope(audioUrl, settings, signal) {
+async function uploadDashscopeAudio(resolved, endpoint, settings, onProgress, signal) {
+  const urls = resolved.urls.filter((url) => {
+    if (!resolved.mp4.has(url)) return false;
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && isAllowedAudioHost(parsed.hostname);
+  });
+  if (!urls.length) throw new Error("未找到独立的 M4A 音轨，请改用 OpenAI 兼容转写。");
+  onProgress("正在下载 B 站原始音轨...");
+  const { blob } = await downloadBilibiliAudio(urls, resolved.bvid, settings, signal);
+  signal?.throwIfAborted();
+  onProgress("正在上传音轨至百炼临时存储...");
+  const policyUrl = new URL("/api/v1/uploads", endpoint.origin);
+  policyUrl.searchParams.set("action", "getPolicy");
+  policyUrl.searchParams.set("model", settings.transcriptionModel);
+  const response = await fetchWithTimeout(
+    policyUrl.href,
+    { headers: { Authorization: `Bearer ${settings.transcriptionApiKey}` }, signal, redirect: "error" },
+    settings.transcriptionRequestTimeoutSeconds,
+    "获取百炼上传凭证"
+  );
+  const { data } = await readJsonResponse(response, "获取百炼上传凭证失败");
+  const host = "https://dashscope-file-mgr.oss-cn-beijing.aliyuncs.com";
+  if (data?.upload_host?.replace(/\/+$/, "") !== host || data.x_oss_object_acl !== "private" ||
+      !data.upload_dir || !data.oss_access_key_id || !data.policy || !data.signature) {
+    throw new Error("百炼未返回有效的北京区私有上传凭证，请检查转写服务和地域。");
+  }
+  const name = crypto.randomUUID() + ".m4a";
+  const key = data.upload_dir + "/" + name;
+  const form = new FormData();
+  form.append("OSSAccessKeyId", data.oss_access_key_id);
+  form.append("Signature", data.signature);
+  form.append("policy", data.policy);
+  form.append("x-oss-object-acl", data.x_oss_object_acl);
+  form.append("x-oss-forbid-overwrite", data.x_oss_forbid_overwrite);
+  form.append("key", key);
+  form.append("success_action_status", "200");
+  form.append("file", blob.slice(0, blob.size, "audio/mp4"), name);
+  const upload = await fetchWithTimeout(
+    host,
+    { method: "POST", body: form, signal, redirect: "error", credentials: "omit" },
+    settings.transcriptionRequestTimeoutSeconds,
+    "上传百炼临时音频"
+  );
+  if (!upload.ok) throw new Error(`百炼临时音频上传失败（HTTP ${upload.status}）`);
+  return "oss://" + key;
+}
+
+async function transcribeDashscope(resolved, settings, onProgress, signal) {
   const headers = {
     Authorization: `Bearer ${settings.transcriptionApiKey}`,
     "Content-Type": "application/json",
     "X-DashScope-Async": "enable",
   };
   const endpoint = getTranscriptionEndpoint(settings);
+  await assertOriginGranted(endpoint, "转写服务");
+  let audioUrl = resolved.picked;
+  const temporaryUpload = endpoint.origin === "https://dashscope.aliyuncs.com" ||
+    /^https:\/\/[a-z0-9-]+\.cn-beijing\.maas\.aliyuncs\.com$/.test(endpoint.origin);
+  if (temporaryUpload) {
+    audioUrl = await uploadDashscopeAudio(resolved, endpoint, settings, onProgress, signal);
+    headers["X-DashScope-OssResourceResolve"] = "enable";
+  }
+  onProgress(temporaryUpload
+    ? "音轨已上传，正在等待百炼转写..."
+    : "正在等待自定义转写服务读取音频地址...");
   const submit = await fetchWithTimeout(
     endpoint.toString(),
     {
@@ -584,7 +654,9 @@ async function transcribeDashscope(audioUrl, settings, signal) {
   if (!taskId) throw new Error("转写服务没有返回 task_id");
   const startedAt = Date.now();
   while (Date.now() - startedAt < settings.transcriptionPollTimeoutSeconds * 1000) {
-    await audioDelay(settings.transcriptionPollIntervalSeconds * 1000, signal);
+    const elapsed = Date.now() - startedAt;
+    const interval = settings.transcriptionPollIntervalSeconds * 1000;
+    await audioDelay(elapsed < 15000 ? Math.min(interval, 2000) : interval, signal);
     const taskUrl = new URL(`/api/v1/tasks/${encodeURIComponent(taskId)}`, endpoint.origin);
     const result = await fetchWithTimeout(
       taskUrl.toString(),
@@ -597,6 +669,20 @@ async function transcribeDashscope(audioUrl, settings, signal) {
     );
     const data = await readJsonResponse(result, "转写查询失败");
     const output = data?.output || {};
+    if (output.task_status === "RUNNING" || output.task_status === "PENDING") {
+      const seconds = Math.round((Date.now() - startedAt) / 1000);
+      const phase = output.task_status === "RUNNING" ? "正在转写" : "正在排队";
+      onProgress((temporaryUpload ? "百炼" : "转写服务") + phase + " · 已等待 " + seconds + " 秒");
+      continue;
+    }
+    const failure = output.results?.find((item) => item.subtask_status === "FAILED");
+    if ([output.code, output.message, failure?.code, failure?.message].some(
+      (value) => String(value).includes("FILE_403_FORBIDDEN")
+    )) {
+      throw new Error(temporaryUpload
+        ? "百炼无法读取已上传的临时文件（403），请确认密钥与转写地址均使用北京地域。"
+        : "服务无法直接读取 B 站音频（403）。请将转写地址改为 https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription 并使用百炼北京地域密钥。");
+    }
     if (output.task_status === "SUCCEEDED") return parseDashscopeResult(output, signal);
     if (["FAILED", "CANCELED"].includes(output.task_status)) {
       throw new Error(
@@ -612,11 +698,15 @@ async function parseDashscopeResult(output, signal) {
   const textParts = [];
   const sentences = [];
   for (const item of results) {
+    if (item?.subtask_status === "FAILED") {
+      throw new Error("百炼文件转写失败：" + (item.code || "请检查音频格式和服务配置"));
+    }
     const nested = item?.output && typeof item.output === "object" ? item.output : item;
     if (nested?.text) textParts.push(String(nested.text));
     sentences.push(...(Array.isArray(nested?.sentences) ? nested.sentences : []));
     if (nested?.transcription_url) {
       const response = await fetchWithTimeout(nested.transcription_url, { signal }, 60, "读取转写结果");
+      if (!response.ok) throw new Error(`读取转写结果失败（HTTP ${response.status}）`);
       const payload = await readJsonResponse(response, "读取转写结果失败");
       for (const transcript of Array.isArray(payload?.transcripts) ? payload.transcripts : []) {
         if (transcript?.text) textParts.push(String(transcript.text));
@@ -624,6 +714,8 @@ async function parseDashscopeResult(output, signal) {
       }
     }
   }
+  // Omit word-level details so long transcripts fit in the session cache.
+  for (const sentence of sentences) delete sentence.words;
   const text = textParts.filter(Boolean).join("\n");
   if (!text.trim() && !sentences.length) throw new Error("转写成功但没有返回文本");
   return {

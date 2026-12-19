@@ -8,7 +8,7 @@ function getTranscriptionPresetPatch(provider, baseUrl, model) {
     },
     dashscope_filetrans: {
       transcriptionBaseUrl: "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription",
-      transcriptionModel: "qwen-audio-3.0-asr-flash-filetrans",
+      transcriptionModel: "qwen-audio-3.1-asr-flash-filetrans",
     },
   };
   if (!Object.prototype.hasOwnProperty.call(presets, provider)) return {};
@@ -17,7 +17,9 @@ function getTranscriptionPresetPatch(provider, baseUrl, model) {
     .replace(/\/+$/, "");
   const name = String(model || "").trim();
   const other = provider === "openai_compatible" ? presets.dashscope_filetrans : presets.openai_compatible;
-  if ((!url && !name) || (url === other.transcriptionBaseUrl && name === other.transcriptionModel)) {
+  const legacyDashscope = provider === "openai_compatible" && name === "qwen-audio-3.0-asr-flash-filetrans";
+  const matchesOther = url === other.transcriptionBaseUrl && (name === other.transcriptionModel || legacyDashscope);
+  if ((!url && !name) || matchesOther) {
     return { ...presets[provider] };
   }
   return {};

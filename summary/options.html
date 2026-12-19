@@ -54,14 +54,12 @@
           <summary>无字幕时的音频转写服务</summary>
           <div class="settings-subsection">
             <p class="field-help">
-              无字幕视频会先用 B 站登录状态取得音频，再发送给这里配置的转写服务。DashScope Filetrans
-              是阿里云百炼提供的千问模型服务，用于长音频转写。OpenAI 兼容接口会先下载 B
-              站官方音频再上传；超过切片秒数会分段上传。
+              无字幕时，百炼北京区预设会将原始音轨上传至阿里云私有临时存储后转写。自定义 Filetrans 服务可能收到音频地址。OpenAI 兼容接口会按需分段上传音频。
             </p>
             <label class="field">
               <span>转写服务</span>
               <select id="transcriptionProvider">
-                <option value="dashscope_filetrans">DashScope Filetrans</option>
+                <option value="dashscope_filetrans">阿里云百炼 · DashScope Filetrans（推荐）</option>
                 <option value="openai_compatible">OpenAI 兼容接口</option>
               </select>
             </label>
@@ -84,9 +82,9 @@
                 id="transcriptionModel"
                 type="text"
                 autocomplete="off"
-                placeholder="qwen-audio-3.0-asr-flash-filetrans 或 openai/whisper-large-v3-turbo"
+                placeholder="qwen-audio-3.1-asr-flash-filetrans 或 openai/whisper-large-v3-turbo"
               />
-              <small class="field-help">推荐使用 openai/whisper-large-v3-turbo</small>
+              <small class="field-help" id="transcriptionModelHint"></small>
             </label>
             <label class="field" id="transcriptionChunkSecondsField">
               <span>音频切片秒数</span>

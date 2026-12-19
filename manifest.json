@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BiliGlade",
   "default_locale": "en",
-  "version": "0.49.2",
+  "version": "0.49.3",
   "description": "__MSG_extensionDescription__",
   "icons": {
     "16": "icons/16.png",
@@ -31,7 +31,9 @@
     "*://*.akamaized.net/*",
     "https://api.deepseek.com/*",
     "https://openrouter.ai/*",
-    "https://dashscope.aliyuncs.com/*"
+    "https://dashscope.aliyuncs.com/*",
+    "https://dashscope-file-mgr.oss-cn-beijing.aliyuncs.com/*",
+    "https://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/*"
   ],
   "background": {
     "service_worker": "background.js"

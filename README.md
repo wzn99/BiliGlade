@@ -31,6 +31,14 @@
 3. 打开带字幕的视频，在播放器右侧点击「总结」。生成后点击时间点可跳转播放，也可以围绕视频内容提问。
 4. 无字幕时，需要在「无字幕时的音频转写服务」中单独配置转写接口和密钥，并按提示授权。可以使用兼容 OpenAI 的转写接口或阿里云百炼。转写和模型调用可能分别计费。
 
+### 使用阿里云百炼转写
+
+1. 在视频总结设置中展开「无字幕时的音频转写服务」，选择「阿里云百炼 · DashScope Filetrans」。
+2. 填写百炼北京地域的 API Key，服务地址使用 `https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription`，模型填写 `qwen-audio-3.1-asr-flash-filetrans`，保存设置。升级后已有配置会保留，使用旧版 3.0 的用户可手动更换模型。
+3. 打开无字幕视频并发起总结。扩展将独立 M4A 音轨上传到百炼私有临时存储，再获取带时间戳的文本。此模式无需设置切片秒数。没有独立音轨时可改用 OpenAI 兼容接口。
+
+切换服务时请填写对应的密钥。保存后仅保留当前转写配置。详见[百炼临时存储说明](https://help.aliyun.com/zh/model-studio/get-temporary-file-url)和[转写计费](https://help.aliyun.com/zh/model-studio/model-pricing)。
+
 如果面板未出现，请先刷新播放页，检查功能开关和是否同时启用了另一款总结扩展。服务请求失败时，检查接口地址、模型、密钥和站点授权。请勿在 Issue 里粘贴完整请求、密钥或 Cookie。
 
 ## 隐私与权限

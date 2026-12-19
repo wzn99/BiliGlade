@@ -775,8 +775,8 @@ var R = class {
       q = null,
       r = (e = !1) => {
         let r = t(),
-          i = r === `web` || r === `full` || !!document.fullscreenElement,
-          d = i || this.liveCovered();
+          isFullscreen = r === `web` || r === `full` || !!document.fullscreenElement,
+          d = isFullscreen || this.liveCovered();
         if (!e && r === n && d === q && !document.fullscreenElement) return;
         const previous = n;
         n = r;
@@ -784,7 +784,7 @@ var R = class {
           // Mini is a fixed overlay. Keep the original column layout and never
           // use the floating player's viewport coordinates for wide-mode padding.
           if (r === "mini" && (previous === "normal" || previous === "wide")) {
-            i?.disconnect();
+            wideObserver?.disconnect();
             if (!this.settings.reduceMotion && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
               document.querySelector('.bpx-player-container[data-screen="mini"]')?.animate(
                 [
@@ -810,10 +810,10 @@ var R = class {
               a.dataset.biligladeDetail !== `bangumi`,
           ),
           this.bg.hold(`screen`, d),
-          document.documentElement.classList.toggle(`biliglade-webscreen`, i),
-          r !== `mini` ? s(r === `wide`) : i?.disconnect());
+          document.documentElement.classList.toggle(`biliglade-webscreen`, isFullscreen),
+          r !== `mini` ? s(r === `wide`) : wideObserver?.disconnect());
       },
-      i = null,
+      wideObserver = null,
       a = document.documentElement,
       o = () => {
         if (n !== "wide") return;
@@ -830,12 +830,12 @@ var R = class {
       s = (t) => {
         if ((a.classList.toggle(`biliglade-wide`, t), t)) {
           (requestAnimationFrame(o),
-            (i ||= new ResizeObserver(() => {
+            (wideObserver ||= new ResizeObserver(() => {
               a.classList.contains(`biliglade-wide`) && o();
             })));
           let t = e();
-          t && i.observe(t);
-        } else (i?.disconnect(), a.style.removeProperty(`--m-wide-pad`));
+          t && wideObserver.observe(t);
+        } else (wideObserver?.disconnect(), a.style.removeProperty(`--m-wide-pad`));
       },
       c = (e) => {
         if (!e) {
