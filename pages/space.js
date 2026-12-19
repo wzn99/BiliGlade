@@ -1469,9 +1469,7 @@ var O = `biliglade:space-layout`,
         list = (data && data.list) || [];
       page === 1 &&
         (this.list.replaceChildren(
-          this.paneHead(`追番追剧`, !1, `/bangumi`),
           this.bgmBar(),
-          i(`div`, { class: `sp-bgms` }),
         ),
         this.status.replaceChildren(),
         this.bgmCounts(),
@@ -1491,9 +1489,14 @@ var O = `biliglade:space-layout`,
                 ? i(`img`, { src: cover, alt: ``, loading: `lazy`, referrerpolicy: `no-referrer` })
                 : null,
               it.badge ? i(`span`, { class: `sp-n` }, it.badge) : null,
-              it.progress ? i(`span`, { class: `sp-prog` }, it.progress) : null,
+              ),
+            i("div", { class: "sp-bgm-info" },
+              i("h3", {}, it.title || ""),
+              it.evaluate ? i("p", {}, it.evaluate) : null,
+              i("div", {}, [it.season_type_name || it.type_name, it.areas?.[0]?.name].filter(Boolean).join(" · ")),
+              it.new_ep?.index_show ? i("div", {}, it.new_ep.index_show) : null,
+              it.progress ? i("div", {}, it.progress) : null
             ),
-            i(`h3`, {}, it.title || ``),
           ),
         );
       }),
@@ -1671,7 +1674,13 @@ var O = `biliglade:space-layout`,
           String(this.bgmStatus || 0) !== v && ((this.bgmStatus = Number(v)), this.reload());
         },
       );
-      return i(`div`, { class: `sp-bgm-bar` }, types, i(`div`, { class: `sp-bgm-filter` }, seg));
+      return i("div", { class: "sp-bgm-bar" }, types,
+        i("section", { class: "sp-bgm-main" },
+          i("div", { class: "sp-pane-h" }, i("h2", {}, Number(this.bgmType) === 2 ? "追剧" : "追番"), this.orig("/bangumi")),
+          i("div", { class: "sp-bgm-filter" }, seg),
+          i("div", { class: "sp-bgms" })
+        )
+      );
     }
     bgmPaint() {
       let bar = this.list.querySelector(`.sp-bgm-bar`);
