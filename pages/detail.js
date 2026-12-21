@@ -442,6 +442,6 @@ function _(e, t) {
       };
     setTimeout(t, 300);
   }
-  return e === `bangumi` ? null : new g(e, t);
+  return e === "read" ? new g(e, t) : null;
 }
 export { _ as mountDetail };

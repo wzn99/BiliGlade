@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BiliGlade",
   "default_locale": "en",
-  "version": "0.49.3",
+  "version": "0.49.4",
   "description": "__MSG_extensionDescription__",
   "icons": {
     "16": "icons/16.png",

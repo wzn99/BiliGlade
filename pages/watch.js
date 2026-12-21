@@ -1,3 +1,4 @@
+import { syncRecommendations } from "./watch-recommendations.js";
 import {
   E as e,
   H as t,
@@ -497,6 +498,7 @@ var R = class {
   media = matchMedia(`(prefers-color-scheme: dark)`);
   constructor(i, a = `watch`) {
     ((this.settings = i), (this.kind = a));
+    if (a === "watch") syncRecommendations(i);
     let f = document.documentElement,
       h = a === `watch`;
     f.classList.add(`biliglade-skin`, `biliglade-${a}`);
@@ -714,6 +716,7 @@ var R = class {
     let t = this.settings;
     ((this.settings = e),
       this.filter.update(e),
+      this.kind === "watch" && syncRecommendations(e),
       (t.reduceMotion !== e.reduceMotion ||
         t.theme !== e.theme ||
         JSON.stringify(t.bg) !== JSON.stringify(e.bg)) &&

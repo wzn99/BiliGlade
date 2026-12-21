@@ -202,7 +202,7 @@ function dynamicPictures(pics, ratios = []) {
     const link = n(
       "a",
       { href: url, "aria-label": "查看第 " + (index + 1) + " 张图", ...c },
-      s(url, count === 1 ? 720 : 360, count === 1 ? undefined : 360),
+      s(url, count === 1 ? 720 : 360),
       index === 8 && pics.length > 9 ? n("span", { class: "dy-pics-more" }, "+" + (pics.length - 9)) : null,
     );
     link.addEventListener("click", (event) => {
@@ -213,7 +213,9 @@ function dynamicPictures(pics, ratios = []) {
     });
     grid.append(link);
   });
-  return grid;
+  // Keep the original thumbnails mounted through both transitions.
+  const gallery = n("div", { class: "dy-gallery" }, grid);
+  return gallery;
 
   function expand(index, link) {
     let turns = 0,
@@ -251,7 +253,19 @@ function dynamicPictures(pics, ratios = []) {
       "aria-label": "收起图片",
       onclick: collapse,
     });
-    const viewer = n("div", { class: "dy-view" }, bar, stage);
+    const frame = n("div", { class: "dy-view-frame" }, stage);
+    if (pics.length > 1) {
+      const controls = n("div", { class: "dy-view-controls" });
+      frame.append(controls);
+      for (const step of [-1, 1]) {
+        const label = step < 0 ? "上一张" : "下一张";
+        const arrow = tool(label, step < 0 ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6", () => show(index + step), true);
+        arrow.className = "dy-view-arrow " + (step < 0 ? "prev" : "next");
+        arrow.title = label + (step < 0 ? " (←)" : " (→)");
+        controls.append(arrow);
+      }
+    }
+    const viewer = n("div", { class: "dy-view" }, bar, frame);
     viewer.addEventListener("click", (event) => event.stopPropagation());
     viewer.addEventListener("keydown", (event) => {
       if (event.key === "Escape") collapse();
@@ -261,8 +275,13 @@ function dynamicPictures(pics, ratios = []) {
       event.preventDefault();
       event.stopPropagation();
     });
-    grid.replaceWith(viewer);
+    let finishOpening;
+    grid.inert = true;
+    gallery.append(viewer);
     show(index);
+    finishOpening = transition(link, true, () => {
+      finishOpening = null;
+    });
     close.focus({ preventScroll: true });
     reveal(viewer);
 
@@ -274,12 +293,74 @@ function dynamicPictures(pics, ratios = []) {
         });
     }
     function collapse() {
+      if (!current) return;
+      // Finish any in-flight HD swap before moving the image.
+      for (const animation of current.getAnimations()) animation.finish();
       current = null;
-      viewer.replaceWith(grid);
-      link.focus({ preventScroll: true });
-      reveal(grid);
+      const target = grid.children[Math.min(index, count - 1)] ?? link;
+      finishOpening?.();
+      transition(target, false, () => {
+        viewer.remove();
+        grid.inert = false;
+        target.focus({ preventScroll: true });
+        reveal(grid);
+      });
+    }
+
+    function transition(target, opening, done) {
+      if (!stage.offsetWidth || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        done();
+        return null;
+      }
+      // Measure the thumbnails without changing the feed height. The frame
+      // is the only visible copy of the selected image in either direction.
+      bar.inert = frame.inert = !opening;
+      viewer.style.position = "relative";
+      target.style.visibility = "hidden";
+      const animations = [];
+      function finish() {
+        for (const animation of animations) {
+          animation.onfinish = animation.oncancel = null;
+          animation.cancel();
+        }
+        target.style.removeProperty("visibility");
+        done();
+      }
+      const width = stage.offsetWidth, height = stage.offsetHeight;
+      const scale = Math.max(target.offsetWidth / width, target.offsetHeight / height);
+      if (!scale || !Number.isFinite(scale)) {
+        finish();
+        return null;
+      }
+      const dx = (width - target.offsetWidth / scale) / 2;
+      const dy = (height - target.offsetHeight / scale) / 2;
+      const x = target.offsetLeft - dx * scale;
+      const y = target.offsetTop - frame.offsetTop - dy * scale;
+      const pair = (small, large) => opening ? [small, large] : [large, small];
+      const play = (element, frames, duration = 220, easing = "cubic-bezier(.25,.65,.3,1)") => {
+        const animation = element.animate(frames, {
+          duration, easing, fill: "both",
+        });
+        animations.push(animation);
+        return animation;
+      };
+      const resize = play(viewer, { height: pair(grid.offsetHeight + "px", viewer.offsetHeight + "px") });
+      if (opening) play(grid, { opacity: [1, 0] }, 220, "ease-in-out");
+      else play(grid, { opacity: [0, 1] }, 180);
+      play(bar, { opacity: pair(0, 1) });
+      const controls = frame.querySelector(".dy-view-controls");
+      if (controls) play(controls, { opacity: pair(0, 1) });
+      frame.style.transformOrigin = "top left";
+      play(frame, {
+        transform: pair("translate(" + x + "px," + y + "px) scale(" + scale + ")", "none"),
+        clipPath: pair("inset(" + dy + "px " + dx + "px round " + 12 / scale + "px)", "inset(0px 0px round 0px)"),
+      });
+      resize.onfinish = resize.oncancel = finish;
+      return finish;
     }
     function show(next) {
+      finishOpening?.();
+      if (current && frame.getBoundingClientRect().top < 0) reveal(viewer);
       index = (next + pics.length) % pics.length;
       turns = 0;
       position.textContent = index + 1 + " / " + pics.length;
@@ -295,7 +376,7 @@ function dynamicPictures(pics, ratios = []) {
       ratio =
         Number.isFinite(known) && known > 0
           ? known
-          : count === 1 && thumb?.naturalWidth
+          : thumb?.naturalWidth
             ? thumb.naturalWidth / thumb.naturalHeight
             : 1;
       // Keep the decoded thumbnail visible while the larger image is fetched.
@@ -303,6 +384,7 @@ function dynamicPictures(pics, ratios = []) {
       if (preview) {
         img.style.opacity = "0";
         preview.loading = "eager";
+        preview.decoding = "sync";
         preview.className = "dy-view-preview";
         stage.replaceChildren(preview);
       } else {
@@ -343,6 +425,7 @@ function dynamicPictures(pics, ratios = []) {
       img.src = /\.gif(?:\?|$)/i.test(url) ? url : url + "@1440w.webp";
     }
     function rotate(step) {
+      if (step) finishOpening?.();
       turns = (turns + step + 4) % 4;
       stage.style.aspectRatio = turns % 2 ? 1 / ratio : ratio;
       for (const img of stage.children) {
@@ -452,8 +535,7 @@ function u(p, m = !1, h = !1) {
       ? n("div", { class: "dy-body" }, lockedCard(p))
       : n(`div`, { class: `dy-body` }, p.title ? n(`h3`, { class: `dy-title` }, p.title) : null, v, y, ...g);
   if (m) return d(n(`div`, { class: `dy nested` }, b), p.url);
-  let x = () => n(`a`, { class: `dy-open`, href: p.url, ...c, title: `查看详情` }, a(t.arrow)),
-    S = h
+  let S = h
       ? n(
           `div`,
           { class: `dy-by` },
@@ -487,7 +569,7 @@ function u(p, m = !1, h = !1) {
             n(`a`, { class: `dy-by-name`, href: `https://space.bilibili.com/${p.mid}`, ...c }, p.author),
             n(`div`, { class: `dy-eyebrow` }, n(`span`, {}, p.ts ? e(p.ts) : p.time), dynamicKind(p)),
           ),
-          n(`div`, { class: `dy-right` }, dyDecEl(p), x()),
+          n(`div`, { class: `dy-right` }, dyDecEl(p)),
         )
       : null,
     C = d(
@@ -506,8 +588,7 @@ function u(p, m = !1, h = !1) {
             n(
               `div`,
               { class: `dy-right` },
-              dyDecEl(p),
-              n(`a`, { class: `dy-open`, href: p.url, ...c, title: `查看详情` }, a(t.arrow)),
+              dyDecEl(p)
             ),
           ),
         b,
@@ -526,7 +607,7 @@ function u(p, m = !1, h = !1) {
             a(t.share),
             p.stat.forward ? n(`span`, {}, r(p.stat.forward)) : null,
           ),
-          dynComments(p, r, e),
+          dynComments(p, r, e, dynamicPictures),
           dynLike(p, r),
         ),
       ),

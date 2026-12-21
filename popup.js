@@ -16,7 +16,7 @@
     palette: `classic`,
     hoverPreview: !0,
     summaryEnabled: !0,
-    hideDanmakuList: !0,
+    hideDanmakuList: !0, hideWatchRecommendations: false,
     watch: !0,
     autoWeb: !1,
     webScroll: !0,
