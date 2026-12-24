@@ -3409,11 +3409,10 @@ function Br(user) {
       frameRequested = false;
     }
   }
-  const trigger = q(
-    "button",
-    { class: "user in", type: "button", "aria-label": user.name + " 的账号菜单", "aria-expanded": "false" },
-    portrait,
-  );
+  const trigger = link(space, portrait);
+  trigger.className = "user in";
+  trigger.setAttribute("aria-label", user.name + " 的个人空间");
+  trigger.setAttribute("aria-expanded", "false");
   const following = q("b", {}, "–"),
     fans = q("b", {}, "–");
   const name = link(space, q("strong", {}, user.name), q("small", {}, "LV" + user.level));
@@ -3433,7 +3432,6 @@ function Br(user) {
     { class: "account-menu", hidden: true, "aria-label": "账号" },
     name,
     stats,
-    row(Y.user, "个人空间", space),
     row(Y.upload, "投稿管理", "https://member.bilibili.com/platform/upload-manager/article"),
     row(Y.vip, "大会员", "https://account.bilibili.com/big", user.vip && user.vipLabel),
     row(Y.wallet, "我的钱包", "https://pay.bilibili.com/", user.bcoin + " B币"),
@@ -3477,7 +3475,19 @@ function Br(user) {
       if (!menu.matches(":focus-within")) toggle(false);
     }, 160);
   });
-  trigger.onclick = (event) => toggle(event.pointerType === "mouse" || menu.hidden);
+  trigger.onclick = (event) => {
+    if (menu.hidden && (event.pointerType === "touch" || event.pointerType === "pen")) {
+      event.preventDefault();
+      toggle(true);
+    } else toggle(false);
+  };
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key === " " || event.key === "ArrowDown") {
+      event.preventDefault();
+      toggle(true);
+      name.focus();
+    }
+  });
   wrap.addEventListener("focusout", (event) => {
     if (event.relatedTarget && !wrap.contains(event.relatedTarget)) toggle(false);
   });
@@ -6029,7 +6039,7 @@ var $i = `:host{all:initial}:host,.app{--ease-out:cubic-bezier(.23, 1, .32, 1);-
 .account-portrait{position:relative;z-index:61;display:block;width:36px;height:36px;border-radius:50%;background:var(--surface);transition:transform .24s var(--account-ease),box-shadow .2s}
 .user .account-frame{position:absolute;inset:-37.5%;width:175%;height:175%;max-width:none;border-radius:0;box-shadow:none;pointer-events:none;opacity:0;transition:opacity .12s}
 .user[aria-expanded=true] .account-portrait{transform:translate(calc(18px - var(--menu-width) / 2),62px) scale(1.72);box-shadow:0 0 0 1.5px var(--surface)}
-.user[aria-expanded=true] .account-frame{opacity:1;transition:opacity .16s .08s}
+.user[aria-expanded=true] .account-frame{pointer-events:auto;opacity:1;transition:opacity .16s .08s}
 .account-menu{position:absolute;top:64px;right:0;z-index:60;width:var(--menu-width);box-sizing:border-box;max-height:calc(100dvh - 96px);overflow:auto;padding:54px 6px 6px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 30px #00000014;font:500 14px/1.4 var(--sans);text-align:left}
 .account-menu{transform-origin:top center;transition:opacity .16s,transform .22s var(--account-ease),display .22s allow-discrete}
 .account-menu[hidden]{display:none;opacity:0;transform:translateY(-8px) scale(.97);pointer-events:none}
