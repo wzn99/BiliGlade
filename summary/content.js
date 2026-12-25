@@ -395,6 +395,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
     hideSelectionPopover(panel);
     state.activeChapterIndex = 0;
     state.qaDraft = "";
+    state.questionRequest = null;
     state.isAnswering = false;
     state.preparedSubtitle = null;
     state.cacheKey = "";
@@ -732,7 +733,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
         closeModal(panel);
         return;
       }
-      if (event.target?.matches(".bsa-question-input") && event.key === "Enter" && !event.shiftKey) {
+      if (event.target?.matches(".bsa-question-input") && event.key === "Enter" && !event.isComposing && !event.shiftKey) {
         event.preventDefault();
         runQuestion(panel).catch((error) => {
           if (recoverInvalidExtensionContext(error)) return;
@@ -1455,6 +1456,7 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
     panel.summarizeButton.disabled = true;
     streams.get("questionPort")?.();
     state.questionPort = null;
+    state.questionRequest = null;
     state.isAnswering = false;
 
     try {
@@ -2331,29 +2333,38 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
       return;
     }
 
-    const prepared = state.preparedSubtitle || (await prepareCurrentText(panel));
-    state.preparedSubtitle = prepared;
+    const contextId = state.contextId;
+    const request = state.questionRequest = {};
+    const current = () => contextId === state.contextId && state.questionRequest === request;
     const previousHistory = state.qaHistory.slice(-6).map((message) => ({
       role: message.role,
       content: formatQaMessageForModel(message),
     }));
     const quote = String(state.questionQuote || "").trim();
     state.qaHistory.push({ role: "user", content: question, quote, createdAt: Date.now() });
-    state.qaDraft = "";
+    state.qaDraft = state.preparedSubtitle ? "" : state.subtitles.length ? "正在读取字幕…" : "正在准备音频转写…";
     state.questionQuote = "";
     state.qaAutoScroll = true;
     state.isAnswering = true;
     input.value = "";
-    renderQuestionQuote(panel);
-    const sendButton = panel.root.querySelector(".bsa-question-send");
-    if (sendButton) {
-      sendButton.disabled = true;
-      sendButton.textContent = "回答中";
-    }
-    renderQaMessages(panel);
-    setStatus(panel, "正在根据总结和相关字幕回答...");
-
     try {
+      renderQuestionQuote(panel);
+      const button = panel.root.querySelector(".bsa-question-send");
+      if (button) {
+        button.disabled = true;
+        button.textContent = "回答中";
+      }
+      renderQaMessages(panel);
+      const prepared = state.preparedSubtitle || await prepareCurrentText(panel, (status) => {
+        if (!current()) return;
+        state.qaDraft = status;
+        renderQaMessages(panel);
+      });
+      if (!current()) return;
+      state.preparedSubtitle = prepared;
+      state.qaDraft = "";
+      renderQaMessages(panel);
+      setStatus(panel, "正在根据总结和相关字幕回答...");
       const result = await streamQuestion(
         {
           title: state.videoInfo?.title || "",
@@ -2364,11 +2375,13 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
           quote,
         },
         (delta) => {
+          if (!current()) return;
           state.qaDraft += delta;
           renderQaMessages(panel);
         },
       );
 
+      if (!current()) return;
       const answer = String(result.answer || state.qaDraft || "").trim();
       if (!answer) throw new Error("LLM API 返回了空回答");
       const sources = sanitizeAnswerSources(result.sources);
@@ -2377,15 +2390,25 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
       state.qaDraft = "";
       try {
         await send("CACHE_PATCH", { key: state.cacheKey, patch: { qaHistory: state.qaHistory } });
-        setStatus(panel, "");
+        if (current()) setStatus(panel, "");
       } catch (cacheError) {
-        setStatus(panel, `回答完成，但缓存失败：${cacheError.message}`, "error");
+        if (current()) setStatus(panel, `回答完成，但缓存失败：${cacheError.message}`, "error");
       }
     } catch (error) {
-      state.qaDraft = state.qaDraft || `回答失败：${error.message}`;
+      if (!current()) return;
+      state.qaDraft = `回答失败：${error.message}`;
+      if (!input.value) {
+        input.value = question;
+        state.questionQuote = quote;
+        renderQuestionQuote(panel);
+      }
+      state.qaHistory.pop();
       setStatus(panel, error.message, "error");
     } finally {
+      if (!current()) return;
+      state.questionRequest = null;
       state.isAnswering = false;
+      const sendButton = panel.root.querySelector(".bsa-question-send");
       if (sendButton) {
         sendButton.disabled = false;
         sendButton.textContent = "发送";

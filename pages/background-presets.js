@@ -92,7 +92,7 @@ const scenes = {
       float b=y-.58*x+.18+slip;
       if(x>.62-tear && b<.13) col=u_c3;
       if(b>.155 && b<.197 && x>.42) col=u_c2;
-      if(abs(cut+.09)<.0016 || abs(y-.38)<.0016) col=mix(col,u_c2,.75);
+      if(abs(cut+.09)<.0016) col=mix(col,u_c2,.75);
       col+=.07*(hash(gl_FragCoord.yx)-.5);`,
   },
   mercury: {
