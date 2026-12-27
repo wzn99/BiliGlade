@@ -100,8 +100,44 @@ function dyOpenCard(img, t, em) {
         removeEventListener(`scroll`, scr));
     }));
 }
+function dyActivity(link) {
+  const cover = n("span", { class: "dy-activity-cover" });
+  if (link.cover) {
+    const image = n("img", { alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = link.cover;
+    cover.append(image);
+  }
+  cover.append(n("span", { class: "dy-activity-badge" }, link.kind));
+  return n("a", { class: "dy-activity", href: link.url, ...c }, cover,
+    n("span", { class: "dy-activity-copy" }, n("b", {}, link.title), n("span", {}, link.desc)));
+}
+
+// Some common cards contain only plain text without emoji metadata.
+let standardEmotes;
+function dyPlainBody(post) {
+  const missing = post.text.match(/\[[^\[\]\n]{1,16}\]/g)?.filter(key => !post.em?.[key]);
+  if (post.link?.kind !== "活动" || !missing?.length) return dyRich(post.text, post.em);
+  const body = n("span", {}, dyRich(post.text, post.em));
+  standardEmotes ??= fetch("https://api.bilibili.com/x/emote/package?business=reply&ids=1", { credentials: "omit" })
+    .then(response => response.json())
+    .then(json => new Map(json.data.packages[0].emote.map(item => [item.text, item.url])))
+    .catch(() => null);
+  standardEmotes.then(icons => {
+    if (!icons) return;
+    const em = { ...post.em };
+    let found = false;
+    for (const key of missing) {
+      if (!icons.get(key)) continue;
+      em[key] = { u: icons.get(key), s: 1, t: 1 };
+      found = true;
+    }
+    if (found) body.replaceChildren(dyRich(post.text, em));
+  });
+  return body;
+}
 function dyBody(post) {
-  if (!post.pictureRefs?.length) return dyRich(post.text, post.em);
+  if (!post.pictureRefs?.length) return dyPlainBody(post);
   const body = document.createDocumentFragment();
   let cursor = 0;
   for (const ref of post.pictureRefs) {
@@ -169,7 +205,7 @@ function dyRich(t, e) {
         decoding: `async`,
         referrerpolicy: `no-referrer`,
       });
-    (im.addEventListener(`click`, (ev) => {
+    (im.addEventListener("error", () => im.replaceWith(tok), { once: true }), im.addEventListener(`click`, (ev) => {
       (ev.preventDefault(), ev.stopPropagation(), dyOpenCard(im, tok, em));
     }),
       r.append(document.createTextNode(`\u200B`), im),
@@ -491,8 +527,7 @@ function u(p, m = !1, h = !1) {
           ),
         ),
       ),
-    p.link &&
-      g.push(
+    p.link && g.push(p.link.kind === "活动" ? dyActivity(p.link) :
         n(
           `a`,
           { class: `dy-article`, href: p.link.url, ...c },

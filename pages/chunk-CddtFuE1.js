@@ -279,7 +279,7 @@ function dyEmote(e) {
   for (let n of e ?? []) {
     if (n?.type !== `RICH_TEXT_NODE_TYPE_EMOJI`) continue;
     let m = n.emoji ?? {},
-      r = m.webp_url || m.gif_url || m.icon_url,
+      r = m.webp_url || m.gif_url || m.icon_url || m.url,
       i = n.text ?? n.orig_text;
     r &&
       i &&
@@ -430,7 +430,7 @@ function L(e) {
       text: s,
       pictureRefs: dyPictureRefs(o?.summary?.rich_text_nodes ?? r.desc?.rich_text_nodes, s),
       dec: dyDec(n),
-      em: dyEmote(o?.summary?.rich_text_nodes ?? r.desc?.rich_text_nodes ?? []),
+      em: { ...dyEmote(r.desc?.rich_text_nodes), ...dyEmote(o?.summary?.rich_text_nodes) },
       pend: I(n.pendant?.image_enhance || n.pendant?.image),
       title: o?.title || void 0,
       pics: [],
@@ -520,7 +520,7 @@ function L(e) {
             : l.badge?.text || ``;
     ((c.link = {
       title: l.title ?? ``,
-      cover: I(l.cover),
+      cover: I(l.cover?.url || l.cover || l.cover_url || l.icon_url),
       desc: l.desc ?? l.sub_title ?? l.label ?? ``,
       url: I(l.jump_url),
       kind: e,
