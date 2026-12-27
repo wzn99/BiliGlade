@@ -6,9 +6,6 @@ const scenes = {
     light: ["#f6f4eb", "#8eb9af", "#477f88", "#efaa78"],
     dark: ["#101821", "#265163", "#398789", "#efae83"],
     paint: `
-      vec2 sun = (uv - vec2(.76,.73)) * vec2(u_res.x/u_res.y,1.);
-      float d = length(sun);
-      col = mix(col,u_c3,.26*exp(-6.*d)+.62*(1.-smoothstep(.066,.069,d)));
       for(int i=0;i<4;i++){
         float j = float(i);
         float x = uv.x*5. + 7.*j + .15*sin(t+j);

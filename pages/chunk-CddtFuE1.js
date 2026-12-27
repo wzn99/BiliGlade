@@ -1263,7 +1263,7 @@ function mt(e) {
   (e.bindBuffer(e.ARRAY_BUFFER, t),
     e.bufferData(e.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), e.STATIC_DRAW));
 }
-var ht = `biliglade:thumbs:v6`,
+var ht = `biliglade:thumbs:v7`,
   gt = new Map(
     Object.entries(
       (() => {
