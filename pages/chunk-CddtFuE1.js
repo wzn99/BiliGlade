@@ -3757,26 +3757,49 @@ function ai(e, t, n) {
       },
       { root: i, rootMargin: `0px 0px 160px 0px` },
     ).observe(d);
-  let m = () => {
+  // Watch Later already returns the full queue. Only mount more rows near the bottom.
+  let pending = [], loadId = 0;
+  if (t.batchSize) {
+    i.addEventListener("scroll", () => {
+      if (pending.length && i.scrollHeight - i.scrollTop - i.clientHeight <= 160) {
+        i.append(...pending.splice(0, t.batchSize).map(ri));
+      }
+    }, { passive: true });
+  }
+  let m = async () => {
       if (t.refresh) return t.refresh();
-      (Date.now() - o < 6e4 && i.querySelector(`.dp-row`)) ||
-        ((o = Date.now()),
-        i.replaceChildren(...Array.from({ length: t.compact ? 5 : 4 }, () => q(`div`, { class: `dp-skel` }))),
-        t
-          .load()
-          .then((e) => {
-            if (e === null) {
-              ((o = 0), i.replaceChildren(q(`p`, { class: `dp-empty` }, `登录后可在这里看到${t.title}`)));
-              return;
-            }
-            let n = u(e);
-            (i.replaceChildren(...(n.length ? n.map(ri) : [q(`p`, { class: `dp-empty` }, t.empty)])),
-              (c = !t.more || !e.length),
-              requestAnimationFrame(p));
-          })
-          .catch(() => {
-            ((o = 0), i.replaceChildren(q(`p`, { class: `dp-empty` }, `暂时没取到，稍后再试`)));
-          }));
+      if (Date.now() - o < 6e4 && i.querySelector(`.dp-row`)) return;
+      const id = ++loadId;
+      const keepRows = t.batchSize && i.querySelector(".dp-row");
+      o = Date.now();
+      if (!keepRows) {
+        i.replaceChildren(...Array.from({ length: t.compact ? 5 : 4 }, () => q("div", { class: "dp-skel" })));
+      }
+      try {
+        const items = await t.load();
+        if (id !== loadId) return;
+        pending = [];
+        if (items === null) {
+          o = 0;
+          i.replaceChildren(q("p", { class: "dp-empty" }, `登录后可在这里看到${t.title}`));
+          return;
+        }
+        const rows = u(items);
+        if (t.batchSize) {
+          const mounted = i.querySelectorAll(".dp-row").length;
+          const batches = Math.max(1, Math.ceil(mounted / t.batchSize));
+          pending = rows.splice(batches * t.batchSize);
+        }
+        const scrollTop = keepRows ? i.scrollTop : 0;
+        i.replaceChildren(...(rows.length ? rows.map(ri) : [q("p", { class: "dp-empty" }, t.empty)]));
+        if (keepRows) i.scrollTop = scrollTop;
+        c = !t.more || !items.length;
+        if (!c) requestAnimationFrame(p);
+      } catch {
+        if (id !== loadId) return;
+        o = 0;
+        if (!keepRows) i.replaceChildren(q("p", { class: "dp-empty" }, "暂时没取到，稍后再试"));
+      }
     },
     h = () => {
       let t = r.parentElement ?? e,
@@ -4147,12 +4170,13 @@ var ci = [
       title: `稍后再看`,
       all: { href: `https://www.bilibili.com/list/watchlater`, label: `全部` },
       empty: `稍后再看是空的`,
+      batchSize: 24,
       filterRow: (e) => rn(e),
       load: async () => {
         let e = await yn();
         return (
           e &&
-          e.slice(0, 8).map((e) => ({
+          e.map((e) => ({
             href: `https://www.bilibili.com/list/watchlater?bvid=${e.bvid}`,
             title: e.title,
             who: e.author,
