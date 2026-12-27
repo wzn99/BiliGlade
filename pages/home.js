@@ -255,7 +255,7 @@ function Oe(n, i) {
     b = [];
   p()
     .then((e) => {
-      ((b = e.slice(0, 10)), P() && R());
+      ((b = e.slice(0, 10)), P() && !o.value.trim() && R());
     })
     .catch(() => {});
   let k = [],
@@ -267,12 +267,13 @@ function Oe(n, i) {
     F = (e) => {
       ((e = e.trim()), e ? (te(e), window.open(ee(e), `_blank`, `noopener`)) : o.focus());
     },
-    I = (e, t, ...n) => {
+    I = (e, term, t, ...n) => {
       let r = c(`div`, { class: `hs-opt ${e}`, role: `option`, "aria-selected": `false` }, ...n);
       return (
+        (r.dataset.term = term),
         r.addEventListener(`pointerdown`, (e) => e.preventDefault()),
         r.addEventListener(`click`, () => {
-          (t(), B());
+          (o.value = term), H(), t(), B();
         }),
         r.addEventListener(`pointermove`, () => L(k.indexOf(r))),
         r
@@ -293,14 +294,14 @@ function Oe(n, i) {
     if (t) {
       let e = c(`div`, { class: `hs-rows` });
       e.append(
-        i(I(`hs-row-i hs-go`, () => U(), _(a.search), c(`span`, { class: `hs-t` }, t), c(`kbd`, {}, `↵`))),
+        i(I(`hs-row-i hs-go`, t, () => U(), _(a.search), c(`span`, { class: `hs-t` }, t), c(`kbd`, {}, `↵`))),
       );
       for (let n of j) {
         if (n.term === t) continue;
         let r = c(`span`, { class: `hs-t` });
         (v(r, n.html),
           (r.textContent ||= De(n.term)),
-          e.append(i(I(`hs-row-i`, () => F(n.term), _(a.search), r, _(a.arrow)))));
+          e.append(i(I(`hs-row-i`, n.term, () => F(n.term), _(a.search), r, _(a.arrow)))));
       }
       f.append(e);
     } else {
@@ -308,7 +309,7 @@ function Oe(n, i) {
       if (t.length) {
         let e = c(`div`, { class: `hs-chips` });
         for (let n of t) {
-          let t = I(`hs-chip`, () => F(n), c(`span`, {}, n)),
+          let t = I(`hs-chip`, n, () => F(n), c(`span`, {}, n)),
             o = c(`button`, { class: `hs-chip-x`, type: `button`, "aria-label": `删除 ${n}` }, _(a.close));
           (o.addEventListener(`pointerdown`, (e) => e.preventDefault()),
             o.addEventListener(`click`, (e) => {
@@ -344,6 +345,7 @@ function Oe(n, i) {
             i(
               I(
                 `hs-hot-i`,
+                t.keyword,
                 () => F(t.keyword),
                 c(`span`, { class: `hs-no${n < 3 ? ` lead` : ``}` }, String(n + 1).padStart(2, `0`)),
                 c(`span`, { class: `hs-t` }, t.name),
@@ -396,15 +398,20 @@ function Oe(n, i) {
       let e = o.value.trim();
       (clearTimeout(N),
         M?.abort(),
+        (j = []),
         e
           ? (R(),
             (N = window.setTimeout(async () => {
               M = new AbortController();
               try {
-                ((j = await u(e, M.signal)), o.value.trim() === e && R());
+                const results = await u(e, M.signal);
+                if (o.value.trim() === e) {
+                  j = results;
+                  R();
+                }
               } catch {}
             }, 120)))
-          : ((j = []), R()));
+          : R());
     }),
     o.addEventListener(`keydown`, (e) => {
       if ((e.stopPropagation(), !e.isComposing)) {
@@ -413,6 +420,8 @@ function Oe(n, i) {
           e.preventDefault();
           let t = e.key === `ArrowDown` ? 1 : -1;
           L(A < 0 ? (t > 0 ? 0 : k.length - 1) : (A + t + k.length) % k.length);
+          o.value = k[A].dataset.term;
+          H();
         } else if (e.key === `Enter`) {
           if ((e.preventDefault(), P() && A >= 0 && k[A])) {
             k[A].click();

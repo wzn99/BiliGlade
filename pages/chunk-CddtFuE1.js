@@ -4276,11 +4276,14 @@ function fi(e) {
             a.setAttribute(`aria-activedescendant`, hsOpts[e].id))
           : a.removeAttribute(`aria-activedescendant`));
     },
-    hsOpt = (c, run, ...kids) => {
+    hsOpt = (c, term, run, ...kids) => {
       let el = q(`div`, { class: `hs-opt ${c}`, role: `option`, "aria-selected": `false` }, ...kids);
       return (
+        (el.dataset.term = term),
         el.addEventListener(`pointerdown`, (e) => e.preventDefault()),
         el.addEventListener(`click`, () => {
+          a.value = term;
+          o.classList.toggle(`has-value`, !!a.value);
           (run(), hsClose());
         }),
         el.addEventListener(`pointermove`, () => hsSelTo(hsOpts.indexOf(el))),
@@ -4298,6 +4301,7 @@ function fi(e) {
           ix(
             hsOpt(
               `hs-row-i hs-go`,
+              v,
               () => hsSubmit(),
               J(Y.search),
               q(`span`, { class: `hs-t` }, v),
@@ -4310,7 +4314,7 @@ function fi(e) {
           let t = q(`span`, { class: `hs-t` });
           (s.html ? Et(t, s.html) : (t.textContent = hsStrip(s.term)),
             t.textContent || (t.textContent = s.term),
-            rows.append(ix(hsOpt(`hs-row-i`, () => hsGo(s.term), J(Y.search), t, J(Y.arrow)))));
+            rows.append(ix(hsOpt(`hs-row-i`, s.term, () => hsGo(s.term), J(Y.search), t, J(Y.arrow)))));
         }
         hsList.append(rows);
       } else {
@@ -4318,7 +4322,7 @@ function fi(e) {
         if (rec.length) {
           let chips = q(`div`, { class: `hs-chips` });
           for (let t of rec) {
-            let chip = hsOpt(`hs-chip`, () => hsGo(t), q(`span`, {}, t)),
+            let chip = hsOpt(`hs-chip`, t, () => hsGo(t), q(`span`, {}, t)),
               x = q(`button`, { class: `hs-chip-x`, type: `button`, "aria-label": `删除 ${t}` }, J(Y.close));
             (x.addEventListener(`pointerdown`, (e) => e.preventDefault()),
               x.addEventListener(`click`, (e) => {
@@ -4354,6 +4358,7 @@ function fi(e) {
               ix(
                 hsOpt(
                   `hs-hot-i`,
+                  t.keyword,
                   () => hsGo(t.keyword),
                   q(`span`, { class: `hs-no${i < 3 ? ` lead` : ``}` }, String(i + 1).padStart(2, `0`)),
                   q(`span`, { class: `hs-t` }, t.name),
@@ -4395,6 +4400,7 @@ function fi(e) {
       let e = a.value.trim();
       (clearTimeout(hsT),
         hsAc?.abort(),
+        (hsSug = []),
         e
           ? (hsPaint(),
             (hsT = window.setTimeout(async () => {
@@ -4404,7 +4410,7 @@ function fi(e) {
                 a.value.trim() === e && ((hsSug = t), hsPaint());
               } catch {}
             }, 120)))
-          : ((hsSug = []), hsPaint()));
+          : hsPaint());
     }),
     a.addEventListener(`keydown`, (e) => {
       if ((e.stopPropagation(), !e.isComposing))
@@ -4413,6 +4419,8 @@ function fi(e) {
           e.preventDefault();
           let t = e.key === `ArrowDown` ? 1 : -1;
           hsSelTo(hsSel < 0 ? (t > 0 ? 0 : hsOpts.length - 1) : (hsSel + t + hsOpts.length) % hsOpts.length);
+          a.value = hsOpts[hsSel].dataset.term;
+          o.classList.toggle(`has-value`, !!a.value);
         } else if (e.key === `Enter`) {
           if ((e.preventDefault(), hsIsOpen() && hsSel >= 0 && hsOpts[hsSel])) {
             hsOpts[hsSel].click();
@@ -4439,7 +4447,7 @@ function fi(e) {
     ),
     dn()
       .then((e) => {
-        ((hsHot = e.slice(0, 10)), hsIsOpen() && hsPaint());
+        ((hsHot = e.slice(0, 10)), hsIsOpen() && !a.value.trim() && hsPaint());
       })
       .catch(() => {}));
   favoritesUser = xe();
