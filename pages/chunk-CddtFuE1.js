@@ -4282,8 +4282,7 @@ function fi(e) {
         (el.dataset.term = term),
         el.addEventListener(`pointerdown`, (e) => e.preventDefault()),
         el.addEventListener(`click`, () => {
-          a.value = term;
-          o.classList.toggle(`has-value`, !!a.value);
+          if (a.value.trim()) a.value = term;
           (run(), hsClose());
         }),
         el.addEventListener(`pointermove`, () => hsSelTo(hsOpts.indexOf(el))),
@@ -4419,8 +4418,7 @@ function fi(e) {
           e.preventDefault();
           let t = e.key === `ArrowDown` ? 1 : -1;
           hsSelTo(hsSel < 0 ? (t > 0 ? 0 : hsOpts.length - 1) : (hsSel + t + hsOpts.length) % hsOpts.length);
-          a.value = hsOpts[hsSel].dataset.term;
-          o.classList.toggle(`has-value`, !!a.value);
+          if (a.value.trim()) a.value = hsOpts[hsSel].dataset.term;
         } else if (e.key === `Enter`) {
           if ((e.preventDefault(), hsIsOpen() && hsSel >= 0 && hsOpts[hsSel])) {
             hsOpts[hsSel].click();

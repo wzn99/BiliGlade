@@ -273,7 +273,9 @@ function Oe(n, i) {
         (r.dataset.term = term),
         r.addEventListener(`pointerdown`, (e) => e.preventDefault()),
         r.addEventListener(`click`, () => {
-          (o.value = term), H(), t(), B();
+          if (o.value.trim()) o.value = term;
+          t();
+          B();
         }),
         r.addEventListener(`pointermove`, () => L(k.indexOf(r))),
         r
@@ -420,8 +422,7 @@ function Oe(n, i) {
           e.preventDefault();
           let t = e.key === `ArrowDown` ? 1 : -1;
           L(A < 0 ? (t > 0 ? 0 : k.length - 1) : (A + t + k.length) % k.length);
-          o.value = k[A].dataset.term;
-          H();
+          if (o.value.trim()) o.value = k[A].dataset.term;
         } else if (e.key === `Enter`) {
           if ((e.preventDefault(), P() && A >= 0 && k[A])) {
             k[A].click();
