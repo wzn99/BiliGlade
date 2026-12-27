@@ -224,7 +224,28 @@ var g = [
         },
         a = i(0, `全部动态`, r(`span`, { class: `fd-up-all` }, l(n.moments))),
         o = r(`div`, { class: `fd-ups-row` }),
-        zq = () => o.toggleAttribute(`data-end`, o.scrollWidth - o.clientWidth <= o.scrollLeft + 1),
+        rail = r("div", { class: "fd-ups-rail" }, o),
+        arrow = (direction, label) => {
+          const button = r("button", {
+            class: "fd-ups-arrow " + (direction > 0 ? "next" : "prev"),
+            type: "button", "aria-label": label
+          }, r("span", { "aria-hidden": "true" }));
+          button.addEventListener("click", () => {
+            const step = o.querySelector(".fd-up")?.offsetWidth + parseFloat(getComputedStyle(o).columnGap) || 70;
+            const count = Math.max(1, Math.floor(o.clientWidth / step) - 1);
+            o.scrollBy({ left: direction * step * count,
+              behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+          });
+          rail.append(button);
+          return button;
+        },
+        prev = arrow(-1, "向左查看更多 UP 主"),
+        next = arrow(1, "向右查看更多 UP 主"),
+        zq = () => {
+          prev.hidden = o.scrollLeft <= 1;
+          next.hidden = o.scrollWidth - o.clientWidth <= o.scrollLeft + 1;
+          o.toggleAttribute("data-end", next.hidden);
+        },
         s = [...t].sort((e, t) => Number(t.fresh) - Number(e.fresh)),
         c = (e, t = ``) => {
           (o.replaceChildren(...e.map((e) => i(e.mid, e.name, v(e.face, ``, 96), e.fresh))),
@@ -266,8 +287,7 @@ var g = [
         r(`span`, { class: `fd-up-all` }, l(n.search)),
         u,
       );
-      (o.addEventListener(
-        `wheel`,
+      (rail.addEventListener("wheel",
         (e) => {
           if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || o.scrollWidth <= o.clientWidth) return;
           let t = o.scrollWidth - o.clientWidth;
@@ -279,7 +299,7 @@ var g = [
       ),
         o.addEventListener(`scroll`, zq, { passive: !0 }),
         c(s),
-        this.strip.replaceChildren(a, h, o),
+        this.strip.replaceChildren(a, h, rail), new ResizeObserver(zq).observe(o),
         requestAnimationFrame(zq));
     }
     async renderHot(e) {
