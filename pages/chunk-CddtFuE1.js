@@ -2076,7 +2076,8 @@ function hn() {
     return [];
   }
 }
-function gn(e) {
+function gn(e, source) {
+  if (source === `hot`) return;
   let t = [e, ...hn().filter((t) => t !== e)].slice(0, 8);
   localStorage.setItem(mn, JSON.stringify(t));
 }
@@ -4261,8 +4262,8 @@ function fi(e) {
     hsClose = () => {
       hsIsOpen() && ((o.dataset.open = `false`), a.setAttribute(`aria-expanded`, `false`), hsAc?.abort());
     },
-    hsGo = (e) => {
-      ((e = String(e ?? ``).trim()), e && (gn(e), window.open(vn(e), `_blank`, `noopener`), hsClose()));
+    hsGo = (e, source) => {
+      ((e = String(e ?? ``).trim()), e && (gn(e, source), window.open(vn(e), `_blank`, `noopener`), hsClose()));
     },
     hsSubmit = () => {
       let e = a.value.trim();
@@ -4358,7 +4359,7 @@ function fi(e) {
                 hsOpt(
                   `hs-hot-i`,
                   t.keyword,
-                  () => hsGo(t.keyword),
+                  () => hsGo(t.keyword, `hot`),
                   q(`span`, { class: `hs-no${i < 3 ? ` lead` : ``}` }, String(i + 1).padStart(2, `0`)),
                   q(`span`, { class: `hs-t` }, t.name),
                 ),

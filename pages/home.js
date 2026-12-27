@@ -264,8 +264,8 @@ function Oe(n, i) {
     M = null,
     N = 0,
     P = () => m.dataset.open === `true`,
-    F = (e) => {
-      ((e = e.trim()), e ? (te(e), window.open(ee(e), `_blank`, `noopener`)) : o.focus());
+    F = (e, source) => {
+      ((e = e.trim()), e ? (te(e, source), window.open(ee(e), `_blank`, `noopener`)) : o.focus());
     },
     I = (e, term, t, ...n) => {
       let r = c(`div`, { class: `hs-opt ${e}`, role: `option`, "aria-selected": `false` }, ...n);
@@ -348,7 +348,7 @@ function Oe(n, i) {
               I(
                 `hs-hot-i`,
                 t.keyword,
-                () => F(t.keyword),
+                () => F(t.keyword, `hot`),
                 c(`span`, { class: `hs-no${n < 3 ? ` lead` : ``}` }, String(n + 1).padStart(2, `0`)),
                 c(`span`, { class: `hs-t` }, t.name),
               ),

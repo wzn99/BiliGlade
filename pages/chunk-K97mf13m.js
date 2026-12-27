@@ -83,8 +83,8 @@ function y(n) {
     O = null,
     k = 0,
     A = null,
-    j = (e) => {
-      (f(e), window.open(d(e), `_blank`, `noopener`), V());
+    j = (e, source) => {
+      (f(e, source), window.open(d(e), `_blank`, `noopener`), V());
     },
     M = (e, n, i, a) => ({
       id: `${n}:${e}`,
@@ -93,7 +93,7 @@ function y(n) {
       cat: `搜索`,
       icon: n === `history` ? r.history : r.search,
       desc: n === `hot` && a ? String(a) : void 0,
-      run: () => j(e),
+      run: () => j(e, n),
       remove:
         n === `history`
           ? () => {
