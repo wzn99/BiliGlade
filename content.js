@@ -574,6 +574,19 @@
 ` +
           oe +
           `
+html.biliglade-watch .action-list-item-wrap .cover[data-biliglade-duration]::after {
+  content: attr(data-biliglade-duration);
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: #fff;
+  background: rgb(0 0 0 / 66%);
+  font: 500 11px/14px var(--m-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 ` +
           T),
         n.append(i)),

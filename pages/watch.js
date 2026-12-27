@@ -13,6 +13,7 @@ import {
   n as u,
   o as d,
   ot as f,
+  q as formatDuration,
   r as p,
   t as m,
   v as h,
@@ -645,7 +646,11 @@ var R = class {
         },
       ]),
       M = y();
+    const laterDurations = h && /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?list\/watchlater\/?$/i.test(location.pathname)
+      ? createLaterDurations()
+      : null;
     this.head = s({
+      onLaterList: laterDurations?.update,
       onTheme: () => this.toggleTheme(),
       onSearch: (e) => j.open(e),
       msgRemind: () => this.settings.msgRemind,
@@ -710,7 +715,7 @@ var R = class {
       this.applyTheme(!1),
       this.media.addEventListener(`change`, () => this.applyTheme(!1)),
       a !== `search` && this.watchScreen(),
-      h && (F(), z(), L()));
+      h && (F(), z(laterDurations), L()));
   }
   update(e) {
     let t = this.settings;
@@ -1008,7 +1013,41 @@ var R = class {
       r());
   }
 };
-function z() {
+// Share the toolbar's list response. Bilibili recycles rows as the playlist scrolls.
+function createLaterDurations() {
+  const times = new Map();
+  let list;
+  function paint() {
+    if (!list) return;
+    for (const row of list.querySelectorAll(".action-list-item-wrap")) {
+      const cover = row.querySelector(".main > .cover");
+      if (!cover) continue;
+      const time = cover.closest(".invalid-list-item-inner") ? null : times.get(row.dataset.key);
+      if (!time) cover.removeAttribute("data-biliglade-duration");
+      else if (cover.dataset.biligladeDuration !== time) cover.dataset.biligladeDuration = time;
+    }
+  }
+  const observer = new MutationObserver(paint);
+  function attach() {
+    if (list?.isConnected) return;
+    observer.disconnect();
+    list = document.querySelector(".action-list-content");
+    if (!list) return;
+    observer.observe(list, { childList: true, subtree: true, attributeFilter: ["data-key"] });
+    paint();
+  }
+  function update(items) {
+    times.clear();
+    for (const { bvid, duration } of items ?? []) {
+      const seconds = Math.floor(duration);
+      if (bvid && Number.isFinite(seconds) && seconds > 0) times.set(bvid, formatDuration(seconds));
+    }
+    if (list?.isConnected) paint();
+    else attach();
+  }
+  return { attach, update };
+}
+function z(laterDurations) {
   let e = ``,
     d = 0,
     v = 0,
@@ -1043,6 +1082,7 @@ function z() {
     2e3,
     () => {
       g();
+      laterDurations?.attach();
       let t = document.querySelector(`.video-pod__header .amt`),
         n = t?.textContent ?? ``;
       if (n === e) return;

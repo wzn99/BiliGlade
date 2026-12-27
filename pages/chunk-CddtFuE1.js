@@ -4198,6 +4198,7 @@ function hd(e) {
   return di.map((e) => e.title);
 }
 function fi(e) {
+  const onLaterList = e.onLaterList;
   let t = e.msgRemind?.() ?? !0,
     n = q(
       `a`,
@@ -4554,7 +4555,10 @@ function fi(e) {
           lt = () => {
             document.hidden ||
               yn()
-                .then((e) => s.badge(`later`, e ? e.length : 0))
+                .then((items) => {
+                  s.badge(`later`, items ? items.length : 0);
+                  onLaterList?.(items);
+                })
                 .catch(() => {});
           },
           c = () => {
