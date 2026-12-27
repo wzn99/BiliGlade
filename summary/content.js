@@ -1622,7 +1622,6 @@ globalThis.startBiliGladeSummary = function boot(biligladeTheme) {
     const shell = document.createElement("div");
     shell.className = "bsa-summary-shell";
 
-    // 标题的问题或论点由提示词要求写在 overview 的第一句，界面只保留这一张总结卡片。
     if (data.overview) {
       const overview = document.createElement("div");
       overview.className = "bsa-overview";
