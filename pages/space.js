@@ -69,6 +69,9 @@ var O = `biliglade:space-layout`,
     jumpDay = ``;
     seeking = !1;
     recent = {};
+    recentRequests = {};
+    homeGrid;
+    homeCount = 0;
     constructor(e, t, n) {
       ((this.mid = t), (this.shell = new D(e, `space`)), (this.tab = n));
       if (n === "bangumi") {
@@ -416,13 +419,12 @@ var O = `biliglade:space-layout`,
         { root: e.app, rootMargin: `900px 0px` },
       ).observe(this.sentinel),
         this.shell.filter.onChange(() => this.applyFilters()),
-        this.applyTabUi(),
-        this.load());
+        this.applyTabUi());
       for (let [e, t] of [
         [`coin`, `最近投币`],
         [`like`, `最近点赞`],
       ])
-        g(this.mid, e)
+        this.recentRequests[e] = g(this.mid, e)
           .then((n) => {
             if (!n?.length) {
               this.tab === e && this.switchTab(`video`);
@@ -438,6 +440,7 @@ var O = `biliglade:space-layout`,
               o.setAttribute(`aria-selected`, String(this.tab === e)));
           })
           .catch(() => {});
+      this.load();
     }
     applyFilters() {
       let e = this.shell.filter;
@@ -719,7 +722,7 @@ var O = `biliglade:space-layout`,
         history.replaceState(
           null,
           ``,
-          `/${this.mid}${{ dynamic: `/dynamic`, season: `/channel/collection`, fav: `/favlist`, bangumi: `/bangumi` }[e] ?? ``}`,
+          `/${this.mid}${{ video: `/upload/video`, dynamic: `/dynamic`, season: `/channel/collection`, fav: `/favlist`, bangumi: `/bangumi` }[e] ?? ``}`,
         ),
         this.applyTabUi(),
         this.reload());
@@ -746,6 +749,8 @@ var O = `biliglade:space-layout`,
     reload() {
       (this.gen++,
         (this.page = 1),
+        (this.homeGrid = null),
+        (this.homeCount = 0),
         (this.epage = 1),
         (this.offset = ``),
         (this.done = !1),
@@ -791,8 +796,9 @@ var O = `biliglade:space-layout`,
             (this.done = !0),
             e.length || this.status.replaceChildren(i(`span`, {}, `对方没有公开，或者最近没有`)));
         } else if (this.tab === `video`) {
-          let e = await v(this.mid, this.page++, this.order, this.q);
+          let e = await v(this.mid, this.page, this.order, this.q);
           if (t !== this.gen) return;
+          this.page++;
           c.forEach((e) => e.remove());
           let n = this.list.children.length;
           (e.list.forEach((e, t) => {
@@ -841,6 +847,7 @@ var O = `biliglade:space-layout`,
             ),
             i(`button`, { class: `ghost small`, type: `button`, onclick: () => this.load() }, `重试`),
           ));
+        return;
       } finally {
         t === this.gen && (this.loading = !1);
       }
@@ -1900,22 +1907,28 @@ var O = `biliglade:space-layout`,
           ));
     }
     async loadHome() {
-      const gen = this.gen;
-      let mid = this.mid,
-        soft = (p0, f0) => p0.catch(() => f0),
-        secs = [],
-        add = (e) => secs.push(e),
-        notice = await soft(this.api(`https://api.bilibili.com/x/space/notice?mid=${mid}`), ``),
-        top = await soft(this.api(`https://api.bilibili.com/x/space/top/arc?vmid=${mid}`), null),
-        sea = await soft(
-          this.api(
-            `https://api.bilibili.com/x/polymer/web-space/home/seasons_series?mid=${mid}&page_size=8&page_num=1`,
-          ),
-          null,
-        ),
-        arcs = await soft(v(mid, 1, `pubdate`, ``), null),
-        dyns = await soft(m(mid, ``), null);
+      const gen = this.gen, mid = this.mid;
+      const videos = v(mid, this.page, "pubdate", "");
+      if (this.page > 1) {
+        const result = await videos;
+        if (gen === this.gen) this.appendHomeVideos(result);
+        return;
+      }
+      const soft = promise => promise.catch(() => null);
+      const skeleton = i("div", { class: "grid sp-grid" }, e(6));
+      this.list.replaceChildren(skeleton);
+      this.status.replaceChildren();
+      const [arcs, notice, top, sea, folders, dyns] = await Promise.all([
+        soft(videos),
+        soft(this.api("https://api.bilibili.com/x/space/notice?mid=" + mid)),
+        soft(this.api("https://api.bilibili.com/x/space/top/arc?vmid=" + mid)),
+        soft(this.api("https://api.bilibili.com/x/polymer/web-space/home/seasons_series?mid=" + mid + "&page_size=8&page_num=1")),
+        soft(this.api("https://api.bilibili.com/x/v3/fav/folder/created/list?up_mid=" + mid + "&pn=1&ps=4&platform=web")),
+        soft(m(mid, "")),
+        Promise.all(Object.values(this.recentRequests)),
+      ]);
       if (gen !== this.gen) return;
+      const secs = [], add = section => secs.push(section);
       if (notice) {
         let box = i(`div`, { class: `sp-notice` }, i(`b`, {}, `公告`), i(`p`, {}, String(notice)));
         add(i(`section`, { class: `sp-hsec` }, box));
@@ -1955,59 +1968,62 @@ var O = `biliglade:space-layout`,
           );
         add(i(`section`, { class: `sp-hsec` }, i(`h2`, {}, `代表作`), link));
       }
-      let seasons = (sea && sea.items_lists && sea.items_lists.seasons_list) || [];
-      if (seasons.length) {
-        let head = i(
-            `h2`,
-            {},
-            `合集和系列`,
-            i(
-              `button`,
-              { class: `ghost small`, type: `button`, onclick: () => this.switchTab(`season`) },
-              `查看全部`,
-            ),
-          ),
-          grid = i(`div`, { class: `sp-seasons` }, ...seasons.slice(0, 4).map((it) => this.seasonCard(it)));
-        add(i(`section`, { class: `sp-hsec` }, head, grid));
+      const columns = Math.max(1, getComputedStyle(skeleton).gridTemplateColumns.split(" ").length);
+      const grid = () => i("div", { class: "grid sp-grid" });
+      const section = (title, tab, content, label = "查看全部") =>
+        i("section", { class: "sp-hsec" },
+          i("h2", {}, title, i("button", { class: "ghost small", type: "button",
+            onclick: () => this.switchTab(tab) }, label)), content);
+      const first = grid();
+      if (arcs?.list.length) add(section("视频", "video", first, "全部视频"));
+      const before = secs.length;
+      const lists = sea?.items_lists;
+      const seasons = [...(lists?.seasons_list || []), ...(lists?.series_list || [])];
+      if (seasons.length) add(section("合集和系列", "season",
+        i("div", { class: "sp-seasons" }, ...seasons.map(it => this.seasonCard(it)))));
+      if (folders?.count != null) this.setTabN("fav", folders.count);
+      if (folders?.list?.length) add(section("收藏夹", "fav",
+        i("div", { class: "sp-favs" }, ...folders.list.map(folder =>
+          i("button", { class: "sp-fav", type: "button", onclick: () => {
+            this.favGroup = "created";
+            this.openFav(folder);
+          } }, this.cvr(this.pic(folder.cover, 320, 180), (folder.media_count || 0) + " 个内容"),
+          i("h3", {}, folder.title || "收藏夹"),
+          i("p", { class: "sp-sub" }, folder.attr & 1 ? "私密" : "公开"))))));
+      if (dyns?.list?.length) add(section("动态", "dynamic",
+        i("div", { class: "dy-list" }, ...dyns.list.slice(0, 3).map(it => T(it)))));
+      for (const [key, title] of [["coin", "最近投币"], ["like", "最近点赞"]]) {
+        const items = this.recent[key];
+        if (!items?.length) continue;
+        const row = grid();
+        items.slice(0, columns).forEach((it, k) => row.append(p(it, k, { compact: false })));
+        add(section(title, key, row));
       }
-      if (arcs && arcs.list && arcs.list.length) {
-        let head = i(
-            `h2`,
-            {},
-            `最近投稿`,
-            i(
-              `button`,
-              { class: `ghost small`, type: `button`, onclick: () => this.switchTab(`video`) },
-              `查看全部`,
-            ),
-          ),
-          grid = i(
-            `div`,
-            { class: `grid sp-grid` },
-            ...arcs.list.slice(0, 6).map((it, k) => p(it, k, { compact: !1 })),
-          );
-        add(i(`section`, { class: `sp-hsec` }, head, grid));
-      }
-      if (dyns && dyns.list && dyns.list.length) {
-        let head = i(
-            `h2`,
-            {},
-            `最近动态`,
-            i(
-              `button`,
-              { class: `ghost small`, type: `button`, onclick: () => this.switchTab(`dynamic`) },
-              `查看全部`,
-            ),
-          ),
-          box = i(`div`, { class: `dy-list` }, ...dyns.list.slice(0, 3).map((it) => T(it)));
-        add(i(`section`, { class: `sp-hsec` }, head, box));
-      }
-      if (!secs.length) {
-        this.extErr(Error(`资料接口暂时不可用`));
-        return;
-      }
-      this.counts(mid);
-      (this.list.replaceChildren(...secs), this.status.replaceChildren(), (this.done = !0));
+
+      // Keep other sections within reach, then continue the same video stream.
+      const split = secs.length > before && arcs?.list.length > columns * 2;
+      this.homeGrid = split ? grid() : first;
+      if (split) add(i("section", { class: "sp-hsec" }, i("h2", {}, "更多视频"), this.homeGrid));
+      this.list.replaceChildren(...secs);
+      this.applyFilters();
+      if (!arcs) throw Error("视频加载失败");
+      this.appendHomeVideos(arcs, first, split ? columns * 2 : arcs.list.length);
+      if (!secs.length) this.status.replaceChildren(i("span", {}, "暂无公开内容"));
+    }
+    appendHomeVideos(result, first, limit = 0) {
+      result.list.forEach((item, index) => {
+        const card = p(item, this.homeCount + index, { compact: false });
+        card.toggleAttribute("data-biliglade-filtered", !this.shell.filter.allows(r(item)));
+        (index < limit ? first : this.homeGrid).append(card);
+      });
+      this.homeCount += result.list.length;
+      this.page++;
+      this.status.replaceChildren();
+      this.done = !result.list.length || this.homeCount >= result.total;
+      const gen = this.gen;
+      if (!this.done) requestAnimationFrame(() => {
+        if (gen === this.gen && this.sentinel.getBoundingClientRect().top < innerHeight + 900) this.load();
+      });
     }
     selfTabs(box) {
       f()
@@ -2025,11 +2041,6 @@ var O = `biliglade:space-layout`,
           );
           ((a0.dataset.tab = `setting`), box.append(a0));
         })
-        .catch(() => {});
-    }
-    counts(mid) {
-      this.api(`https://api.bilibili.com/x/v3/fav/folder/created/list?up_mid=${mid}&pn=1&ps=1&platform=web`)
-        .then((d) => this.setTabN(`fav`, Number(d && d.count) || 0))
         .catch(() => {});
     }
     bgmBar() {
