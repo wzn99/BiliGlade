@@ -21,6 +21,15 @@ var h = `.tk-space{padding-top:8px}
 .sp-hsec{margin:0 0 40px}
 .sp-hsec>h2{font-size:19px;font-weight:600;margin:0 0 18px;display:flex;align-items:center;gap:12px}
 .sp-hsec>h2 .ghost{margin-left:auto}
+.sp-article{display:flex;align-items:center;gap:clamp(12px,2vw,32px);padding:16px 0;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.sp-article+.sp-article{border-top:1px solid var(--line)}
+.sp-article:first-child{padding-top:0}
+.sp-article>div:first-child{flex:1;min-width:0}
+.sp-article h3{margin:0;font-size:17px;line-height:1.5;font-weight:600}
+.sp-article:hover h3{color:var(--accent-text)}
+.sp-article .sp-desc{margin:6px 0;-webkit-line-clamp:2}
+.sp-article span{color:var(--muted);font-size:13px}
+.sp-article .sp-cvr{flex:0 0 min(30%,176px);border-radius:12px}
 .sp-notice{border:1px solid var(--line);border-radius:18px;padding:16px 20px;background:var(--surface);color:var(--muted);line-height:1.8}
 .sp-notice b{color:var(--muted);font-size:12px;letter-spacing:.1em;display:block;margin-bottom:6px;text-transform:uppercase}
 .sp-notice p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}

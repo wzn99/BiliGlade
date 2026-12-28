@@ -1873,7 +1873,16 @@ var O = `biliglade:space-layout`,
       if (gen !== this.gen) return;
       const list = data?.list || [];
       let box = this.list.querySelector(`.sp-bgms`);
-      (list.forEach((it) => {
+      this.appendBangumi(box, list);
+      this.epage = page + 1;
+      this.done = list.length < 15;
+      if (!box.children.length) this.status.replaceChildren(
+        i("span", {}, status === "0" ? "TA 的追番追剧没有公开" : "这个状态下没有内容"),
+        this.orig("/bangumi"),
+      );
+    }
+    appendBangumi(box, list) {
+      list.forEach((it) => {
         let cover = this.pic(it.cover, 220, 294),
           href = it.url || `https://www.bilibili.com/bangumi/media/md${it.media_id || it.season_id || ``}`;
         box.append(
@@ -1897,14 +1906,45 @@ var O = `biliglade:space-layout`,
             ),
           ),
         );
-      }),
-        (this.epage = page + 1),
-        (this.done = list.length < 15),
-        box.children.length ||
-          this.status.replaceChildren(
-            i(`span`, {}, status === `0` ? `TA 的追番追剧没有公开` : `这个状态下没有内容`),
-            this.orig(`/bangumi`),
-          ));
+      });
+    }
+    articles(page) {
+      return this.api("https://api.bilibili.com/x/space/article?mid=" + this.mid +
+        "&ps=5&sort=publish_time&pn=" + page);
+    }
+    articleSection(data) {
+      const list = i("div", { class: "sp-articles" });
+      const more = i("button", { class: "ghost small", type: "button" }, "加载更多");
+      let page = 1;
+      const append = batch => {
+        for (const item of batch.articles || []) {
+          const cover = item.image_urls?.[0] || item.banner_url;
+          list.append(i("a", { class: "sp-article", href: "https://www.bilibili.com/read/cv" + item.id,
+            target: "_blank", rel: "noopener" },
+            i("div", {}, i("h3", {}, item.title),
+              item.summary ? i("p", { class: "sp-desc" }, item.summary) : null,
+              i("span", {}, [item.publish_time && t(item.publish_time),
+                a(item.stats?.view || 0) + " 阅读", a(item.stats?.like || 0) + " 赞"].filter(Boolean).join(" · "))),
+            cover ? this.cvr(this.pic(cover, 320, 180)) : null));
+        }
+        more.hidden = !batch.articles?.length || list.children.length >= data.count;
+      };
+      more.onclick = async () => {
+        more.disabled = true;
+        more.textContent = "加载中…";
+        try {
+          append(await this.articles(page + 1));
+          page++;
+          more.textContent = "加载更多";
+        } catch {
+          more.textContent = "加载失败，重试";
+        } finally {
+          more.disabled = false;
+        }
+      };
+      append(data);
+      return i("section", { class: "sp-hsec" },
+        i("h2", {}, "专栏", i("span", { class: "tab-n" }, String(data.count || data.articles.length)), more), list);
     }
     async loadHome() {
       const gen = this.gen, mid = this.mid;
@@ -1918,13 +1958,16 @@ var O = `biliglade:space-layout`,
       const skeleton = i("div", { class: "grid sp-grid" }, e(6));
       this.list.replaceChildren(skeleton);
       this.status.replaceChildren();
-      const [arcs, notice, top, sea, folders, dyns] = await Promise.all([
+      const [arcs, notice, top, sea, folders, dyns, articles, works, bangumi] = await Promise.all([
         soft(videos),
         soft(this.api("https://api.bilibili.com/x/space/notice?mid=" + mid)),
         soft(this.api("https://api.bilibili.com/x/space/top/arc?vmid=" + mid)),
         soft(this.api("https://api.bilibili.com/x/polymer/web-space/home/seasons_series?mid=" + mid + "&page_size=8&page_num=1")),
         soft(this.api("https://api.bilibili.com/x/v3/fav/folder/created/list?up_mid=" + mid + "&pn=1&ps=4&platform=web")),
         soft(m(mid, "")),
+        soft(this.articles(1)),
+        soft(this.api("https://api.bilibili.com/x/space/masterpiece?vmid=" + mid)),
+        soft(this.api("https://api.bilibili.com/x/space/bangumi/follow/list?type=1&follow_status=0&ps=3&pn=1&vmid=" + mid)),
         Promise.all(Object.values(this.recentRequests)),
       ]);
       if (gen !== this.gen) return;
@@ -1966,17 +2009,23 @@ var O = `biliglade:space-layout`,
             cvr,
             info,
           );
-        add(i(`section`, { class: `sp-hsec` }, i(`h2`, {}, `代表作`), link));
+        add(i("section", { class: "sp-hsec" }, i("h2", {}, "置顶视频"), link));
       }
       const columns = Math.max(1, getComputedStyle(skeleton).gridTemplateColumns.split(" ").length);
       const grid = () => i("div", { class: "grid sp-grid" });
-      const section = (title, tab, content, label = "查看全部") =>
+      const featured = Array.isArray(works) ? works.filter(it => it.bvid && it.bvid !== top?.bvid) : [];
+      if (featured.length) {
+        const row = grid();
+        featured.forEach((it, k) => row.append(p(this.arcItem(it), k, { compact: false })));
+        add(i("section", { class: "sp-hsec" }, i("h2", {}, "代表作"), row));
+      }
+      const section = (title, tab, content, label = "查看全部", onclick = () => this.switchTab(tab)) =>
         i("section", { class: "sp-hsec" },
-          i("h2", {}, title, i("button", { class: "ghost small", type: "button",
-            onclick: () => this.switchTab(tab) }, label)), content);
+          i("h2", {}, title, i("button", { class: "ghost small", type: "button", onclick }, label)), content);
       const first = grid();
       if (arcs?.list.length) add(section("视频", "video", first, "全部视频"));
       const before = secs.length;
+      if (articles?.articles?.length) add(this.articleSection(articles));
       const lists = sea?.items_lists;
       const seasons = [...(lists?.seasons_list || []), ...(lists?.series_list || [])];
       if (seasons.length) add(section("合集和系列", "season",
@@ -1990,15 +2039,24 @@ var O = `biliglade:space-layout`,
           } }, this.cvr(this.pic(folder.cover, 320, 180), (folder.media_count || 0) + " 个内容"),
           i("h3", {}, folder.title || "收藏夹"),
           i("p", { class: "sp-sub" }, folder.attr & 1 ? "私密" : "公开"))))));
-      if (dyns?.list?.length) add(section("动态", "dynamic",
-        i("div", { class: "dy-list" }, ...dyns.list.slice(0, 3).map(it => T(it)))));
-      for (const [key, title] of [["coin", "最近投币"], ["like", "最近点赞"]]) {
+      for (const [key, title] of [["like", "最近点赞的视频"], ["coin", "最近投币的视频"]]) {
         const items = this.recent[key];
         if (!items?.length) continue;
         const row = grid();
-        items.slice(0, columns).forEach((it, k) => row.append(p(it, k, { compact: false })));
-        add(section(title, key, row));
+        items.forEach((it, k) => row.append(p(it, k, { compact: false })));
+        add(i("section", { class: "sp-hsec" }, i("h2", {}, title), row));
       }
+      if (bangumi?.list?.length) {
+        const row = i("div", { class: "sp-bgms" });
+        this.appendBangumi(row, bangumi.list);
+        add(section("订阅追番", "bangumi", row, "查看全部", () => {
+          this.bgmType = 1;
+          this.bgmStatus = 0;
+          this.switchTab("bangumi");
+        }));
+      }
+      if (dyns?.list?.length) add(section("动态", "dynamic",
+        i("div", { class: "dy-list" }, ...dyns.list.slice(0, 3).map(it => T(it)))));
 
       // Keep other sections within reach, then continue the same video stream.
       const split = secs.length > before && arcs?.list.length > columns * 2;
