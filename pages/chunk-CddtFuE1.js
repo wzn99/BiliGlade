@@ -1025,6 +1025,7 @@ var U = {
   theme: `auto`,
   palette: `classic`,
   hoverPreview: !0,
+  recordSearchHistory: true,
   summaryEnabled: !0,
   hideDanmakuList: !0, hideWatchRecommendations: false,
   watch: !0,
@@ -1135,6 +1136,7 @@ function Be(e) {
     };
   (r(`enabled`),
     r(`hoverPreview`),
+    r("recordSearchHistory"),
     r(`summaryEnabled`),
     r(`hideDanmakuList`), r(`hideWatchRecommendations`),
     r(`watch`),
@@ -2076,10 +2078,16 @@ function hn() {
     return [];
   }
 }
-function gn(e, source) {
+async function gn(e, source) {
   if (source === `hot`) return;
-  let t = [e, ...hn().filter((t) => t !== e)].slice(0, 8);
-  localStorage.setItem(mn, JSON.stringify(t));
+  try {
+    const stored = await withExtension(() => chrome.storage.local.get(W), null);
+    if (!stored || stored[W]?.recordSearchHistory === false) return;
+    const history = [e, ...hn().filter(term => term !== e)].slice(0, 8);
+    localStorage.setItem(mn, JSON.stringify(history));
+  } catch {
+    // Skip recording when storage or the privacy preference is unavailable.
+  }
 }
 function _n(e) {
   localStorage.setItem(mn, JSON.stringify(e ? hn().filter((t) => t !== e) : []));
@@ -4993,6 +5001,7 @@ function Ri(e, t, n) {
       (e) => r({ zoom: Number(e) }),
     ),
     se = Z(a.cmdK, `Ctrl+K 打开命令面板`, (e) => r({ cmdK: e })),
+    searchHistorySwitch = Z(a.recordSearchHistory !== false, "记录搜索历史", value => r({ recordSearchHistory: value })),
     ce = [
       [``, `B 站默认`],
       [`upos-sz-mirrorali.bilivideo.com`, `阿里云`],
@@ -5421,6 +5430,7 @@ function Ri(e, t, n) {
         { class: `group` },
         q(`h3`, {}, `顶栏`),
         Q(`消息提醒`, `显示未读消息数，不影响动态角标`, xe),
+        Q("记录搜索历史", "关闭后，首页、顶栏和命令面板不再保存新搜索，已有记录保留。", searchHistorySwitch),
         Q(`Ctrl+K 打开命令面板`, `关闭后仍可按 / 打开`, se),
         lt(
           `顶栏入口`,
@@ -5626,6 +5636,7 @@ function Ri(e, t, n) {
           L.setAttribute(`aria-checked`, String(e.monoNum)),
           oe.set(String(e.zoom)),
           se.setAttribute(`aria-checked`, String(e.cmdK)),
+          searchHistorySwitch.setAttribute("aria-checked", String(e.recordSearchHistory !== false)),
           de(),
           ie(),
           R.matches(`:focus`) || (R.value = e.bodyFont),

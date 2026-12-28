@@ -15,6 +15,7 @@
     theme: `auto`,
     palette: `classic`,
     hoverPreview: !0,
+    recordSearchHistory: true,
     summaryEnabled: !0,
     hideDanmakuList: !0, hideWatchRecommendations: false,
     watch: !0,
