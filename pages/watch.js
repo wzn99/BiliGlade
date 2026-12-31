@@ -23,6 +23,7 @@ import {
 } from "./chunk-CddtFuE1.js";
 import { n as y, r as b, t as x } from "./chunk-K97mf13m.js";
 import { t as S } from "./chunk-CtgbAiEH.js";
+import { installCommentPictures } from "./comment-pictures.js";
 function C(e, t, r) {
   let i = [...e.label],
     a = n(`button`, { class: `fm-item`, type: `button`, style: `--i:${t}`, "aria-label": e.label }),
@@ -709,6 +710,7 @@ var R = class {
       }),
       T.append(this.app),
       h && S());
+    if (h) installCommentPictures();
     let I = c(T);
     (this.head.glass.forEach((e) => p(e, I)), p(this.head.thumb, I, { blur: 2, strength: 0.4 }));
     (f.append(this.host),

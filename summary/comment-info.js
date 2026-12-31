@@ -1,5 +1,21 @@
 // MAIN world is required to read Lit's public comment data, not extension secrets.
 (() => {
+  // Lit's list includes original dimensions and pictures beyond the eight visible thumbnails.
+  document.addEventListener("biliglade:comment-pictures", event => {
+    const host = event.composedPath()[0];
+    if (host?.localName !== "bili-comment-pictures-renderer" || !Array.isArray(host.list)) return;
+    const pictures = host.list.map(item => ({
+      src: item.img_src, ratio: item.img_width / item.img_height, warning: item.picture_badge?.text,
+    }));
+    host.setAttribute("data-biliglade-pictures", JSON.stringify(pictures));
+  }, true);
+  document.addEventListener("biliglade:comment-full", event => {
+    const host = event.composedPath()[0];
+    const at = event.detail;
+    if (host?.localName === "bili-comment-pictures-renderer" &&
+        Number.isInteger(at) && at >= 0 && at < host.list?.length) host.handleView?.(at);
+  }, true);
+
   const attribute = "data-bsa-comment-info";
   const badges = new Map();
   let timer = 0;
