@@ -2,6 +2,7 @@ import { J as n, X as a } from "./chunk-CddtFuE1.js";
 
 export const pictureStyles = `
 .dy-view,.dy-pics{scroll-margin-top:90px}
+.dy-view{scroll-margin-bottom:16px}
 .dy-gallery{position:relative;min-width:0;overflow:clip}
 .dy-gallery>.dy-pics:not(:only-child){position:absolute;inset:0 0 auto;opacity:0;pointer-events:none}
 .dy-view{border-radius:14px;overflow:clip;cursor:default;container-type:inline-size}
@@ -22,8 +23,8 @@ export const pictureStyles = `
 @media(hover:hover){.dy-view-frame:not(:hover) .dy-view-arrow:not(:focus-visible),.lb-stage:not(:hover) .lb-nav:not(:focus-visible){opacity:0}}
 .dy-view-arrow:hover svg,.dy-view-arrow:focus-visible svg{background:#101820ce}
 .dy-view-arrow:focus-visible svg{outline:2px solid white;outline-offset:2px}
-.dy-view-stage{display:block;position:relative;overflow:hidden;cursor:zoom-out;width:100%;min-height:48px;color:var(--muted);font-size:13px}
-.dy-view-stage img{display:block;position:absolute;top:50%;left:50%;max-width:none;height:auto;width:100%;transform:translate(-50%,-50%)}
+.dy-view-stage{display:block;position:relative;overflow:hidden;cursor:zoom-out;width:100%;padding:0;border:0;min-height:48px;color:var(--muted);font-size:13px;container-type:size}
+.dy-view-stage img{display:block;position:absolute;top:50%;left:50%;max-width:none;height:auto;width:100%;transform:translate(-50%,-50%);object-fit:contain}
 @container (max-width:390px){.dy-view-bar button span{display:none}.dy-view-bar{flex-wrap:wrap;gap:0}}
 `;
 
@@ -89,14 +90,30 @@ export function expandPictures({ pics, ratios, grid, gallery, index, link, openF
   let finishOpening, finishClosing;
   grid.inert = true;
   gallery.append(viewer);
+  // Reserve the sticky header, the actual toolbar (which can wrap), and a bottom gap.
+  function fit() {
+    const zoom = viewer.currentCSSZoom || 1;
+    viewer.style.scrollMarginTop = 90 / zoom + "px";
+    viewer.style.scrollMarginBottom = 16 / zoom + "px";
+    stage.style.maxHeight = "calc((100dvh - 110px) / " + zoom + " - " + bar.offsetHeight + "px)";
+  }
+  fit();
+  const sizes = new ResizeObserver(() => {
+    if (!current) return;
+    fit();
+    if (!finishOpening) reveal(viewer);
+  });
+  sizes.observe(bar);
+  sizes.observe(stage);
   show(index);
   finishOpening = transition(link, true, () => {
     finishOpening = null;
+    if (current) reveal(viewer);
   });
   close.focus({ preventScroll: true });
-  reveal(viewer);
   // Native comment renderers can be reused while a transition is running.
   return () => {
+    sizes.disconnect();
     current = null;
     finishOpening?.();
     finishClosing?.();
@@ -105,14 +122,17 @@ export function expandPictures({ pics, ratios, grid, gallery, index, link, openF
   };
 
   function reveal(el) {
-    if (el.getBoundingClientRect().top < 0)
+    const rect = el.getBoundingClientRect();
+    if (el === viewer ? rect.top < 89 || rect.bottom > innerHeight - 15 : rect.top < 0)
       el.scrollIntoView({
-        block: "start",
+        block: el === viewer ? "nearest" : "start",
+        inline: "nearest",
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       });
   }
   function collapse() {
     if (!current) return;
+    sizes.disconnect();
     // Finish any in-flight HD swap before moving the image.
     for (const animation of current.getAnimations()) animation.finish();
     current = null;
@@ -147,7 +167,10 @@ export function expandPictures({ pics, ratios, grid, gallery, index, link, openF
       done();
     }
     const width = stage.offsetWidth, height = stage.offsetHeight;
-    const scale = Math.max(target.offsetWidth / width, target.offsetHeight / height);
+    // The image can be narrower than the stage when a portrait fits by height.
+    const aspect = turns % 2 ? 1 / ratio : ratio;
+    const scale = Math.max(target.offsetWidth / Math.min(width, height * aspect),
+      target.offsetHeight / Math.min(height, width / aspect));
     if (!scale || !Number.isFinite(scale)) {
       finish();
       return null;
@@ -180,7 +203,6 @@ export function expandPictures({ pics, ratios, grid, gallery, index, link, openF
   }
   function show(next) {
     finishOpening?.();
-    if (current && frame.getBoundingClientRect().top < 0) reveal(viewer);
     index = (next + pics.length) % pics.length;
     turns = 0;
     position.textContent = index + 1 + " / " + pics.length;
@@ -248,10 +270,12 @@ export function expandPictures({ pics, ratios, grid, gallery, index, link, openF
   function rotate(step) {
     if (step) finishOpening?.();
     turns = (turns + step + 4) % 4;
-    stage.style.aspectRatio = turns % 2 ? 1 / ratio : ratio;
+    const sideways = turns % 2;
+    stage.style.aspectRatio = sideways ? 1 / ratio : ratio;
+    const [width, height] = sideways ? ["100cqh", "100cqw"] : ["100cqw", "100cqh"];
     for (const img of stage.children) {
-      img.style.height = (turns % 2 ? 100 / ratio : 100) + "%";
-      img.style.width = (turns % 2 ? ratio * 100 : 100) + "%";
+      img.style.width = `min(${width}, ${height} * ${ratio})`;
+      img.style.height = `min(${height}, ${width} / ${ratio})`;
       img.style.transform = "translate(-50%, -50%) rotate(" + turns * 90 + "deg)";
     }
   }
